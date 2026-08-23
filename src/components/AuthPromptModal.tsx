@@ -74,49 +74,61 @@ export const AuthPromptModal: React.FC<Props> = ({
   onSignIn,
   onSignUp
 }) => {
-  const animValue = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(0.35)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (visible) {
-      Animated.timing(animValue, {
-        toValue: 1,
-        duration: 250,
-        useNativeDriver: true
-      }).start();
-    } else {
-      Animated.timing(animValue, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: true
-      }).start();
+      scale.setValue(0.35);
+      opacity.setValue(0);
+      Animated.parallel([
+        Animated.spring(scale, {
+          toValue: 1,
+          friction: 4.8,
+          tension: 90,
+          useNativeDriver: true
+        }),
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: 160,
+          useNativeDriver: true
+        })
+      ]).start();
     }
-  }, [visible, animValue]);
+  }, [visible, scale, opacity]);
+
+  const handleClose = () => {
+    Animated.sequence([
+      Animated.timing(scale, {
+        toValue: 1.06,
+        duration: 70,
+        useNativeDriver: true
+      }),
+      Animated.parallel([
+        Animated.timing(scale, {
+          toValue: 0.3,
+          duration: 160,
+          useNativeDriver: true
+        }),
+        Animated.timing(opacity, {
+          toValue: 0,
+          duration: 150,
+          useNativeDriver: true
+        })
+      ])
+    ]).start(() => onClose());
+  };
 
   if (!visible) return null;
 
   const content = ACTION_MESSAGES[action] || ACTION_MESSAGES.general;
 
-  const backdropOpacity = animValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 0.55]
-  });
-
-  const modalTranslateY = animValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [40, 0]
-  });
-
-  const modalScale = animValue.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.95, 1]
-  });
-
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={handleClose}>
       <View style={styles.container}>
         {/* Animated Backdrop */}
-        <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Animated.View style={[styles.backdrop, { opacity }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
         </Animated.View>
 
         {/* Modal Card */}
@@ -124,15 +136,15 @@ export const AuthPromptModal: React.FC<Props> = ({
           style={[
             styles.card,
             {
-              opacity: animValue,
-              transform: [{ translateY: modalTranslateY }, { scale: modalScale }]
+              opacity,
+              transform: [{ scale }]
             }
           ]}
         >
           {/* Close button */}
           <TouchableOpacity
             style={styles.closeBtn}
-            onPress={onClose}
+            onPress={handleClose}
             hitSlop={8}
             accessibilityLabel="Close sign in dialog"
           >

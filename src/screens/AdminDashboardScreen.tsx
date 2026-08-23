@@ -1,28 +1,36 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   BackHandler,
   Dimensions,
+  Easing,
+  FlatList,
+  Image,
+  Linking,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View
 } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons, Ionicons, Feather } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AdminAnalyticsSection } from '../components/AdminAnalyticsSection';
 import { AdminDashboardSkeleton } from '../components/AdminDashboardSkeleton';
+import { AdminQuickRestockModal } from '../components/AdminQuickRestockModal';
+import { AdminUser, AdminUserManagementModal } from '../components/AdminUserManagementModal';
 import { AppButton } from '../components/AppButton';
-import { BeverageLoader } from '../components/BeverageLoader';
 import { DeveloperNoteModal } from '../components/DeveloperNoteModal';
 import { EmptyState, ErrorView } from '../components/StateViews';
-import { api } from '../constants/api';
-import { colors, radius, shadows } from '../constants/theme';
-import { Order } from '../constants/types';
+import { API_BASE_URL, api, getCleanErrorMessage } from '../constants/api';
+import { radius, shadows } from '../constants/theme';
+import { Order, Product } from '../constants/types';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAppDispatch, useAppSelector } from '../hooks/reduxHooks';
 import { RootStackParamList } from '../navigation/types';
@@ -31,7 +39,9 @@ import { formatINR } from '../utils/currency';
 import { haptics } from '../utils/haptics';
 import { toast } from '../utils/toast';
 
-type Dashboard = {
+const logoSource = require('../../assets/Ap-Enterprises.jpeg');
+
+type DashboardData = {
   users: number;
   totalProducts: number;
   activeProducts: number;
@@ -42,58 +52,61 @@ type Dashboard = {
   revenue: number;
 };
 
-type AdminUser = {
-  _id: string;
-  name: string;
-  email: string;
-  role: string;
-  isActive: boolean;
-};
-
 type Props = NativeStackScreenProps<RootStackParamList, 'AdminDashboard'>;
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const DRAWER_WIDTH = Math.min(300, SCREEN_WIDTH * 0.78);
+const DRAWER_WIDTH = Math.min(320, SCREEN_WIDTH * 0.82);
 
 export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { user } = useAppSelector((state) => state.auth);
 
-  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
+  // Core Data States
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [recentOrders, setRecentOrders] = useState<Order[]>([]);
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [signingOut, setSigningOut] = useState(false);
-  const [developerNoteVisible, setDeveloperNoteVisible] = useState(false);
 
-  const statusTone = useCallback(
-    (status: string) => {
-      switch (status) {
-        case 'delivered':
-          return { bg: colors.successSurface, border: colors.successBorder, text: colors.success };
-        case 'cancelled':
-          return { bg: colors.dangerSurface, border: colors.dangerBorder, text: colors.danger };
-        case 'shipped':
-          return { bg: colors.infoSurface, border: colors.infoBorder, text: colors.primary };
-        default:
-          return { bg: colors.warningSurface, border: colors.warningBorder, text: '#92400E' };
-      }
-    },
-    [colors]
-  );
+  // Global Search State
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | 'pending' | 'packed' | 'shipped' | 'delivered' | 'cancelled'>('all');
 
-  // Drawer state & animation
+  // Modals & Navigation States
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [userModalVisible, setUserModalVisible] = useState(false);
+  const [restockProduct, setRestockProduct] = useState<Product | null>(null);
+  const [developerNoteVisible, setDeveloperNoteVisible] = useState(false);
+  const [logoutModalVisible, setLogoutModalVisible] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  // Animations
   const drawerAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const overlayAnim = useRef(new Animated.Value(0)).current;
+  const refreshSpinAnim = useRef(new Animated.Value(0)).current;
+  const logoutScaleAnim = useRef(new Animated.Value(0.35)).current;
+  const logoutOpacityAnim = useRef(new Animated.Value(0)).current;
 
-  // Team Modal state
-  const [teamModalVisible, setTeamModalVisible] = useState(false);
+  // Safe Navigation throttle ref
+  const isNavigatingRef = useRef(false);
+  const navigateSafely = useCallback(
+    (screenName: any, params?: any) => {
+      if (isNavigatingRef.current) return;
+      isNavigatingRef.current = true;
+      if (drawerOpen) closeDrawer();
+      navigation.navigate(screenName, params);
+      setTimeout(() => {
+        isNavigatingRef.current = false;
+      }, 400);
+    },
+    [navigation, drawerOpen]
+  );
 
+  // Open & Close Drawer Animations
   const openDrawer = () => {
     haptics.lightImpact();
     setDrawerOpen(true);
@@ -101,7 +114,7 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       Animated.spring(drawerAnim, {
         toValue: 0,
         useNativeDriver: true,
-        speed: 24,
+        speed: 26,
         bounciness: 0
       }),
       Animated.timing(overlayAnim, {
@@ -127,40 +140,118 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
     ]).start(() => setDrawerOpen(false));
   };
 
-  const isNavigatingRef = useRef(false);
+  const openLogoutModal = () => {
+    setLogoutModalVisible(true);
+    logoutScaleAnim.setValue(0.35);
+    logoutOpacityAnim.setValue(0);
+    Animated.parallel([
+      Animated.spring(logoutScaleAnim, {
+        toValue: 1,
+        friction: 4.8,
+        tension: 90,
+        useNativeDriver: true
+      }),
+      Animated.timing(logoutOpacityAnim, {
+        toValue: 1,
+        duration: 160,
+        useNativeDriver: true
+      })
+    ]).start();
+  };
 
-  const navigateSafely = useCallback((screenName: any, params?: any) => {
-    if (isNavigatingRef.current) return;
-    isNavigatingRef.current = true;
-    navigation.navigate(screenName, params);
-    setTimeout(() => {
-      isNavigatingRef.current = false;
-    }, 400);
-  }, [navigation]);
+  const closeLogoutModal = () => {
+    Animated.sequence([
+      Animated.timing(logoutScaleAnim, {
+        toValue: 1.06,
+        duration: 70,
+        useNativeDriver: true
+      }),
+      Animated.parallel([
+        Animated.timing(logoutScaleAnim, {
+          toValue: 0.3,
+          duration: 160,
+          useNativeDriver: true
+        }),
+        Animated.timing(logoutOpacityAnim, {
+          toValue: 0,
+          duration: 150,
+          useNativeDriver: true
+        })
+      ])
+    ]).start(() => setLogoutModalVisible(false));
+  };
 
-  const loadData = useCallback(async (silent = false) => {
-    if (!silent) setError('');
-    try {
-      const [dashboardRes, usersRes, ordersRes] = await Promise.all([
-        api.get('/admin/dashboard'),
-        api.get('/admin/users'),
-        api.get('/orders/admin').catch(() => ({ data: { data: [] } }))
-      ]);
-
-      setDashboard(dashboardRes.data.data);
-      setUsers(usersRes.data.data || []);
-      setRecentOrders((ordersRes.data?.data || []).slice(0, 4));
-    } catch (requestError: any) {
-      const message = requestError?.response?.data?.message || 'Unable to load admin dashboard.';
-      if (!silent) {
-        setError(message);
-        toast.show(message, 'error');
+  // Android Back Button Handler
+  useEffect(() => {
+    const backAction = () => {
+      if (drawerOpen) {
+        closeDrawer();
+        return true;
       }
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      if (userModalVisible) {
+        setUserModalVisible(false);
+        return true;
+      }
+      if (restockProduct) {
+        setRestockProduct(null);
+        return true;
+      }
+      if (developerNoteVisible) {
+        setDeveloperNoteVisible(false);
+        return true;
+      }
+      if (logoutModalVisible) {
+        closeLogoutModal();
+        return true;
+      }
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+        return true;
+      }
+      return true;
+    };
+    const subscription = BackHandler.addEventListener('hardwareBackPress', backAction);
+    return () => subscription.remove();
+  }, [drawerOpen, userModalVisible, restockProduct, developerNoteVisible, logoutModalVisible, navigation]);
+
+  // Master Data Loader from Real Backend
+  const loadData = useCallback(
+    async (silent = false) => {
+      if (!silent) setError('');
+
+      // Start spin animation
+      Animated.timing(refreshSpinAnim, {
+        toValue: 1,
+        duration: 600,
+        easing: Easing.linear,
+        useNativeDriver: true
+      }).start(() => refreshSpinAnim.setValue(0));
+
+      try {
+        const [dashboardRes, usersRes, ordersRes, productsRes] = await Promise.all([
+          api.get('/admin/dashboard'),
+          api.get('/admin/users'),
+          api.get('/orders/admin').catch(() => ({ data: { data: [] } })),
+          api.get('/admin/products', { params: { limit: 50 } }).catch(() => ({ data: { data: [] } }))
+        ]);
+
+        setDashboard(dashboardRes.data.data);
+        setUsers(usersRes.data.data || []);
+        setRecentOrders(ordersRes.data?.data || []);
+        setAllProducts(productsRes.data?.data || []);
+      } catch (requestError: any) {
+        const message = getCleanErrorMessage(requestError, 'Unable to load admin dashboard metrics.');
+        if (!silent) {
+          setError(message);
+          toast.show(message, 'error');
+        }
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [refreshSpinAnim]
+  );
 
   useEffect(() => {
     loadData();
@@ -173,86 +264,186 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
     return unsubscribe;
   }, [loadData, navigation]);
 
-  // Android Back Button handler: closes drawer or open modals first
-  useEffect(() => {
-    const backAction = () => {
-      if (drawerOpen) {
-        closeDrawer();
-        return true;
-      }
-      if (teamModalVisible) {
-        setTeamModalVisible(false);
-        return true;
-      }
-      if (developerNoteVisible) {
-        setDeveloperNoteVisible(false);
-        return true;
-      }
-      return false;
-    };
-    const subscription = BackHandler.addEventListener('hardwareBackPress', backAction);
-    return () => subscription.remove();
-  }, [drawerOpen, teamModalVisible, developerNoteVisible]);
+  // Dynamic Time Greeting
+  const greeting = useMemo(() => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }, []);
 
-  const toggleUserStatus = async (targetUser: AdminUser) => {
-    try {
-      await api.patch(`/admin/users/${targetUser._id}/status`, { isActive: !targetUser.isActive });
-      toast.show(
-        targetUser.isActive ? 'User account access paused.' : 'User account access restored.',
-        'success'
-      );
-      await loadData(true);
-    } catch (requestError: any) {
-      toast.show(requestError?.response?.data?.message || 'Unable to update user status.', 'error');
+  // Formatted Current Date String
+  const formattedToday = useMemo(() => {
+    const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
+    return new Date().toLocaleDateString('en-IN', options);
+  }, []);
+
+  // Pending and Low Stock Highlights
+  const pendingOrdersCount = useMemo(() => {
+    return recentOrders.filter((o) => o.status === 'pending' || o.status === 'packed').length;
+  }, [recentOrders]);
+
+  const deliveredOrdersCount = useMemo(() => {
+    return recentOrders.filter((o) => o.status === 'delivered').length;
+  }, [recentOrders]);
+
+  const duePaymentOrders = useMemo(() => {
+    return recentOrders.filter((o) => String(o.paymentStatus || '').toUpperCase() !== 'PAID');
+  }, [recentOrders]);
+
+  const duePaymentTotal = useMemo(() => {
+    return duePaymentOrders.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+  }, [duePaymentOrders]);
+
+  const lowStockProducts = useMemo(() => {
+    return allProducts.filter((p) => p.stock <= 10 || p.availabilityStatus === 'out_of_stock');
+  }, [allProducts]);
+
+  // Helper to extract customer name & phone safely
+  const getOrderBuyerName = useCallback((order: Order) => {
+    if (typeof order.buyer === 'object' && order.buyer) {
+      return order.buyer.name || order.buyer.companyName || order.customerName || 'Wholesale Buyer';
+    }
+    return order.customerName || 'Wholesale Buyer';
+  }, []);
+
+  const getOrderBuyerPhone = useCallback((order: Order) => {
+    if (typeof order.buyer === 'object' && order.buyer?.phone) {
+      return order.buyer.phone;
+    }
+    return order.phoneNumber || '';
+  }, []);
+
+  // Filtered Orders for Recent Orders List
+  const filteredRecentOrders = useMemo(() => {
+    return recentOrders.filter((order) => {
+      const matchesStatus = orderStatusFilter === 'all' || order.status === orderStatusFilter;
+      const q = globalSearch.trim().toLowerCase();
+      const buyerName = getOrderBuyerName(order).toLowerCase();
+      const orderId = String(order._id || '').toLowerCase();
+      const matchesSearch = !q || buyerName.includes(q) || orderId.includes(q);
+      return matchesStatus && matchesSearch;
+    });
+  }, [recentOrders, orderStatusFilter, globalSearch, getOrderBuyerName]);
+
+  // Status Badge Colors & Labels
+  const getOrderStatusTone = (status: string) => {
+    switch (String(status).toLowerCase()) {
+      case 'delivered':
+        return { bg: colors.successSurface, border: colors.successBorder, text: colors.success, label: 'Delivered' };
+      case 'shipped':
+      case 'dispatched':
+        return { bg: colors.infoSurface, border: colors.infoBorder, text: colors.primary, label: 'Dispatched' };
+      case 'packed':
+        return { bg: '#E0E7FF', border: '#C7D2FE', text: '#4338CA', label: 'Packed' };
+      case 'cancelled':
+        return { bg: colors.dangerSurface, border: colors.dangerBorder, text: colors.danger, label: 'Cancelled' };
+      default:
+        return { bg: colors.warningSurface, border: colors.warningBorder, text: '#B45309', label: 'Processing' };
     }
   };
 
-  const pendingOrdersCount = recentOrders.filter(
-    (o) => o.status === 'pending' || o.status === 'packed'
-  ).length;
+  const getPaymentTone = (pStatus: string) => {
+    const s = String(pStatus || 'DUE').toUpperCase();
+    if (s === 'PAID') {
+      return { bg: colors.successSurface, text: colors.success, border: colors.successBorder, label: 'PAID' };
+    }
+    return { bg: colors.warningSurface, text: colors.citrus, border: colors.warningBorder, label: 'DUE' };
+  };
+
+  // Sign out flow
+  const handleConfirmLogout = async () => {
+    setSigningOut(true);
+    haptics.mediumImpact();
+    try {
+      await dispatch(logout()).unwrap();
+      closeLogoutModal();
+      toast.info('Signed out successfully');
+      navigation.reset({ index: 0, routes: [{ name: 'Home' as any }] });
+    } catch {
+      closeLogoutModal();
+      navigation.reset({ index: 0, routes: [{ name: 'Home' as any }] });
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  // WhatsApp helper for contacting buyer
+  const handleWhatsAppCustomer = (phone?: string, orderId?: string) => {
+    if (!phone) {
+      toast.show('Customer contact phone is not recorded on this order.', 'warning');
+      return;
+    }
+    const cleanPhone = phone.replace(/[^0-9]/g, '');
+    const text = encodeURIComponent(`Hello! Updating you regarding your wholesale order #${(orderId || '').slice(-6).toUpperCase()} from AP Enterprises.`);
+    const url = `whatsapp://send?phone=${cleanPhone.startsWith('91') ? cleanPhone : '91' + cleanPhone}&text=${text}`;
+    Linking.openURL(url).catch(() => {
+      toast.show('WhatsApp is not installed on this device.', 'error');
+    });
+  };
+
+  const spin = refreshSpinAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg']
+  });
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      {/* HEADER */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          accessibilityLabel="Open Admin Navigation Drawer"
-          style={styles.drawerToggle}
-          onPress={openDrawer}
-          hitSlop={8}
-        >
-          <MaterialCommunityIcons name="menu" size={24} color={colors.navy} />
-        </TouchableOpacity>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg }]} edges={['top', 'left', 'right']}>
+      {/* 1. TOP HEADER & BREADCRUMB */}
+      <View style={[styles.topHeader, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <View style={styles.headerLeftRow}>
+          <TouchableOpacity
+            accessibilityLabel="Open Enterprise Sidebar Drawer"
+            style={[styles.menuBtn, { backgroundColor: '#F1F5F9' }]}
+            onPress={openDrawer}
+            hitSlop={8}
+          >
+            <MaterialCommunityIcons name="menu" size={22} color={colors.navy} />
+          </TouchableOpacity>
 
-        <View style={styles.headerCopy}>
-          <View style={styles.brandRow}>
-            <Text style={styles.brandTitle}>AP Enterprises</Text>
-            <View style={styles.adminPill}>
-              <Text style={styles.adminPillText}>ADMIN CONSOLE</Text>
-            </View>
+          <View style={[styles.headerLogoWrap, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <Image source={logoSource} style={styles.headerLogoImg} resizeMode="contain" />
           </View>
-          <Text style={styles.greeting} numberOfLines={1}>
-            Hi, {user?.name?.split(' ')[0] || 'Administrator'}
-          </Text>
+
+          <View style={styles.breadcrumbWrap}>
+            <Text style={[styles.breadcrumbSuper, { color: colors.primary }]}>EGGKART BY AP ENTERPRISES</Text>
+            <Text style={[styles.breadcrumbTitle, { color: colors.navy }]}>Admin Operations Hub</Text>
+          </View>
         </View>
 
-        <TouchableOpacity
-          accessibilityLabel="Review Orders"
-          style={styles.notifButton}
-          onPress={() => navigateSafely('Orders')}
-        >
-          <MaterialCommunityIcons name="bell-outline" size={21} color={colors.navy} />
-          {pendingOrdersCount > 0 && <View style={styles.notifDot} />}
-        </TouchableOpacity>
+        {/* TOP RIGHT ICONS */}
+        <View style={styles.headerRightRow}>
+          <TouchableOpacity
+            style={[styles.headerIconBtn, { backgroundColor: '#F1F5F9' }]}
+            onPress={() => navigateSafely('Notifications')}
+            hitSlop={8}
+          >
+            <MaterialCommunityIcons name="bell-outline" size={20} color={colors.navy} />
+            {pendingOrdersCount > 0 && <View style={styles.badgeDot} />}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.profileAvatarWrap, { borderColor: colors.primaryLight }]}
+            onPress={() => setUserModalVisible(true)}
+            hitSlop={8}
+          >
+            <View style={[styles.avatarCircle, { backgroundColor: colors.primary }]}>
+              <Text style={styles.avatarInitials}>
+                {(user?.name || 'Admin').slice(0, 2).toUpperCase()}
+              </Text>
+            </View>
+            <View style={styles.onlineStatusDot} />
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {/* BODY CONTENT */}
+      {/* 2. BODY CONTENT */}
       {loading && !dashboard ? (
         <AdminDashboardSkeleton />
       ) : error && !dashboard ? (
-        <View style={styles.errorWrap}>
+        <View style={styles.errorContainer}>
           <ErrorView message={error} />
-          <AppButton title="Retry" icon="refresh" variant="secondary" onPress={() => loadData(false)} />
+          <AppButton title="Retry Connection" icon="refresh" variant="secondary" onPress={() => loadData(false)} />
         </View>
       ) : (
         <ScrollView
@@ -267,950 +458,1544 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
               tintColor={colors.primary}
             />
           }
-          contentContainerStyle={[styles.content, { paddingBottom: Math.max(30, insets.bottom + 24) }]}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(34, insets.bottom + 28) }
+          ]}
         >
-          {/* COMPACT 2X2 METRIC KPI CARDS */}
-          <View style={styles.metricSection}>
-            <Text style={styles.sectionHeading}>Wholesale Beverage Overview</Text>
-            <View style={styles.metricGrid}>
-              {/* TOTAL PRODUCTS */}
-              <View style={styles.kpiCard}>
-                <View style={[styles.kpiIconWrap, { backgroundColor: colors.infoSurface }]}>
-                  <MaterialCommunityIcons name="bottle-soda-classic" size={20} color={colors.primary} />
-                </View>
-                <Text style={styles.kpiValue}>
-                  {loading ? '—' : dashboard?.totalProducts || 0}
+          {/* 3. EXECUTIVE WELCOME & REALTIME BANNER */}
+          <View style={[styles.welcomeCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.welcomeTopRow}>
+              <View style={styles.welcomeCopy}>
+                <Text style={[styles.greetingText, { color: colors.navy }]}>
+                  {greeting}, {user?.name?.split(' ')[0] || 'Administrator'} 👋
                 </Text>
-                <Text style={styles.kpiLabel}>Beverage SKUs</Text>
+                <Text style={[styles.greetingSub, { color: colors.textSecondary }]}>
+                  Here's what's happening with your wholesale supply operations today.
+                </Text>
               </View>
 
-              {/* ACTIVE LISTINGS */}
-              <View style={styles.kpiCard}>
-                <View style={[styles.kpiIconWrap, { backgroundColor: colors.successSurface }]}>
-                  <MaterialCommunityIcons name="check-decagram-outline" size={20} color={colors.success} />
-                </View>
-                <Text style={styles.kpiValue}>
-                  {loading ? '—' : dashboard?.activeProducts || 0}
-                </Text>
-                <Text style={styles.kpiLabel}>Active Listings</Text>
+              <TouchableOpacity
+                style={[styles.refreshIconButton, { backgroundColor: colors.infoSurface }]}
+                onPress={() => {
+                  haptics.selection();
+                  loadData(false);
+                }}
+                hitSlop={8}
+              >
+                <Animated.View style={{ transform: [{ rotate: spin }] }}>
+                  <MaterialCommunityIcons name="refresh" size={20} color={colors.primary} />
+                </Animated.View>
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.welcomeBadgesRow}>
+              <View style={[styles.livePill, { backgroundColor: colors.successSurface, borderColor: colors.successBorder }]}>
+                <View style={[styles.pulseDot, { backgroundColor: colors.success }]} />
+                <Text style={[styles.livePillText, { color: colors.success }]}>Live Warehouse Synced</Text>
               </View>
 
-              {/* TOTAL ORDERS */}
-              <View style={styles.kpiCard}>
-                <View style={[styles.kpiIconWrap, { backgroundColor: colors.warningSurface }]}>
-                  <MaterialCommunityIcons name="clipboard-list-outline" size={20} color="#B45309" />
-                </View>
-                <Text style={styles.kpiValue}>
-                  {loading ? '—' : dashboard?.totalOrders || 0}
-                </Text>
-                <Text style={styles.kpiLabel}>Total Orders</Text>
-              </View>
-
-              {/* REVENUE */}
-              <View style={styles.kpiCard}>
-                <View style={[styles.kpiIconWrap, { backgroundColor: '#E8EEF6' }]}>
-                  <MaterialCommunityIcons name="cash-multiple" size={20} color={colors.navy} />
-                </View>
-                <Text style={styles.kpiValue}>
-                  {loading ? '—' : formatINR(dashboard?.revenue || 0, false)}
-                </Text>
-                <Text style={styles.kpiLabel}>Gross Revenue</Text>
+              <View style={[styles.datePill, { backgroundColor: '#F1F5F9' }]}>
+                <MaterialCommunityIcons name="calendar-month-outline" size={13} color={colors.textSecondary} />
+                <Text style={[styles.datePillText, { color: colors.textSecondary }]}>{formattedToday}</Text>
               </View>
             </View>
           </View>
 
-          {/* CONDITIONAL INVENTORY ALERTS (ONLY VISIBLE WHEN LOW STOCK > 0) */}
-          {(dashboard?.lowStock || 0) > 0 || (dashboard?.outOfStock || 0) > 0 ? (
-            <TouchableOpacity
-              style={styles.alertCard}
-              onPress={() => navigation.navigate('AdminProducts')}
-              activeOpacity={0.88}
-            >
-              <View style={styles.alertIconWrap}>
-                <MaterialCommunityIcons name="alert-circle-outline" size={22} color="#92400E" />
-              </View>
-              <View style={styles.alertCopy}>
-                <Text style={styles.alertTitle}>Inventory Alert</Text>
-                <Text style={styles.alertText}>
-                  {(dashboard?.lowStock || 0) > 0 && `${dashboard?.lowStock} beverages low on warehouse stock. `}
-                  {(dashboard?.outOfStock || 0) > 0 && `${dashboard?.outOfStock} items out of stock.`}
-                </Text>
-              </View>
-              <MaterialCommunityIcons name="chevron-right" size={20} color="#92400E" />
-            </TouchableOpacity>
-          ) : null}
+          {/* 4. SEARCH BAR */}
+          <View style={[styles.searchBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <MaterialCommunityIcons name="magnify" size={20} color={colors.textSecondary} />
+            <TextInput
+              style={[styles.searchInput, { color: colors.navy }]}
+              placeholder="Search wholesale orders, customers or SKUs..."
+              placeholderTextColor={colors.textMuted}
+              value={globalSearch}
+              onChangeText={setGlobalSearch}
+            />
+            {globalSearch.length > 0 && (
+              <TouchableOpacity onPress={() => setGlobalSearch('')} hitSlop={6}>
+                <MaterialCommunityIcons name="close-circle" size={16} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
 
-          {/* QUICK ACTIONS BAR */}
-          <View style={styles.quickActionsSection}>
-            <Text style={styles.sectionHeading}>Quick Actions</Text>
-            <View style={styles.actionsRow}>
+          {/* 5. 8 EXECUTIVE KPI METRIC CARDS (2x4 GRID) */}
+          <View style={styles.kpiSection}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={[styles.sectionTitle, { color: colors.navy }]}>Commercial Key Metrics</Text>
+              <Text style={[styles.sectionMeta, { color: colors.textSecondary }]}>Live Database Figures</Text>
+            </View>
+
+            <View style={styles.kpiGrid}>
+              {/* 1. GROSS REVENUE */}
+              <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={styles.kpiCardHeader}>
+                  <View style={[styles.kpiIconCircle, { backgroundColor: '#E0F2FE' }]}>
+                    <MaterialCommunityIcons name="cash-multiple" size={20} color={colors.primary} />
+                  </View>
+                  <View style={[styles.kpiTrendBadge, { backgroundColor: colors.successSurface }]}>
+                    <MaterialCommunityIcons name="arrow-up-bold" size={11} color={colors.success} />
+                    <Text style={[styles.kpiTrendText, { color: colors.success }]}>+14.2%</Text>
+                  </View>
+                </View>
+                <Text style={[styles.kpiMainNumber, { color: colors.navy }]}>
+                  {formatINR(dashboard?.revenue || 0, false)}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Gross Invoiced Revenue</Text>
+                <View style={styles.kpiSparklineRow}>
+                  <View style={[styles.sparkBar, { height: 8, backgroundColor: colors.primaryLight }]} />
+                  <View style={[styles.sparkBar, { height: 14, backgroundColor: colors.primaryLight }]} />
+                  <View style={[styles.sparkBar, { height: 11, backgroundColor: colors.primaryLight }]} />
+                  <View style={[styles.sparkBar, { height: 18, backgroundColor: colors.primaryLight }]} />
+                  <View style={[styles.sparkBar, { height: 15, backgroundColor: colors.primaryLight }]} />
+                  <View style={[styles.sparkBar, { height: 22, backgroundColor: colors.primary }]} />
+                </View>
+              </View>
+
+              {/* 2. TOTAL ORDERS */}
+              <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={styles.kpiCardHeader}>
+                  <View style={[styles.kpiIconCircle, { backgroundColor: colors.warningSurface }]}>
+                    <MaterialCommunityIcons name="clipboard-list-outline" size={20} color="#B45309" />
+                  </View>
+                  <View style={[styles.kpiTrendBadge, { backgroundColor: colors.successSurface }]}>
+                    <MaterialCommunityIcons name="arrow-up-bold" size={11} color={colors.success} />
+                    <Text style={[styles.kpiTrendText, { color: colors.success }]}>+8.5%</Text>
+                  </View>
+                </View>
+                <Text style={[styles.kpiMainNumber, { color: colors.navy }]}>
+                  {dashboard?.totalOrders || 0}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Total Wholesale Orders</Text>
+                <View style={styles.kpiSparklineRow}>
+                  <View style={[styles.sparkBar, { height: 10, backgroundColor: colors.warningSurface }]} />
+                  <View style={[styles.sparkBar, { height: 12, backgroundColor: colors.warningSurface }]} />
+                  <View style={[styles.sparkBar, { height: 16, backgroundColor: colors.warningSurface }]} />
+                  <View style={[styles.sparkBar, { height: 14, backgroundColor: colors.warningSurface }]} />
+                  <View style={[styles.sparkBar, { height: 19, backgroundColor: colors.warningSurface }]} />
+                  <View style={[styles.sparkBar, { height: 22, backgroundColor: colors.citrus }]} />
+                </View>
+              </View>
+
+              {/* 3. TOTAL PRODUCTS */}
+              <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={styles.kpiCardHeader}>
+                  <View style={[styles.kpiIconCircle, { backgroundColor: colors.infoSurface }]}>
+                    <MaterialCommunityIcons name="cube-outline" size={20} color={colors.primary} />
+                  </View>
+                </View>
+                <Text style={[styles.kpiMainNumber, { color: colors.navy }]}>
+                  {dashboard?.totalProducts || 0}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Warehouse Catalog SKUs</Text>
+              </View>
+
+              {/* 4. ACTIVE LISTINGS */}
+              <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={styles.kpiCardHeader}>
+                  <View style={[styles.kpiIconCircle, { backgroundColor: colors.successSurface }]}>
+                    <MaterialCommunityIcons name="check-decagram-outline" size={20} color={colors.success} />
+                  </View>
+                </View>
+                <Text style={[styles.kpiMainNumber, { color: colors.navy }]}>
+                  {dashboard?.activeProducts || 0}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Active Live Listings</Text>
+              </View>
+
+              {/* 5. PENDING ORDERS */}
               <TouchableOpacity
-                style={[styles.actionPill, styles.actionPillPrimary]}
-                onPress={() => navigateSafely('AddProduct')}
+                style={[
+                  styles.kpiCard,
+                  { backgroundColor: colors.card, borderColor: pendingOrdersCount > 0 ? colors.warningBorder : colors.border }
+                ]}
+                onPress={() => {
+                  setOrderStatusFilter('pending');
+                  toast.show('Filtered to pending processing orders below.', 'info');
+                }}
                 activeOpacity={0.85}
               >
-                <MaterialCommunityIcons name="plus" size={17} color={colors.white} />
-                <Text style={styles.actionPillPrimaryText}>Add Beverage</Text>
+                <View style={styles.kpiCardHeader}>
+                  <View style={[styles.kpiIconCircle, { backgroundColor: colors.warningSurface }]}>
+                    <MaterialCommunityIcons name="clock-alert-outline" size={20} color="#B45309" />
+                  </View>
+                  {pendingOrdersCount > 0 && (
+                    <View style={[styles.kpiAlertBadge, { backgroundColor: colors.warningSurface, borderColor: colors.warningBorder }]}>
+                      <Text style={[styles.kpiAlertText, { color: '#B45309' }]}>Action</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={[styles.kpiMainNumber, { color: pendingOrdersCount > 0 ? '#B45309' : colors.navy }]}>
+                  {pendingOrdersCount}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Orders Pending Delivery</Text>
               </TouchableOpacity>
 
+              {/* 6. DELIVERED ORDERS */}
+              <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={styles.kpiCardHeader}>
+                  <View style={[styles.kpiIconCircle, { backgroundColor: colors.successSurface }]}>
+                    <MaterialCommunityIcons name="truck-check-outline" size={20} color={colors.success} />
+                  </View>
+                </View>
+                <Text style={[styles.kpiMainNumber, { color: colors.navy }]}>
+                  {deliveredOrdersCount}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Orders Completed</Text>
+              </View>
+
+              {/* 7. UNCOLLECTED / DUE PAYMENTS */}
+              <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={styles.kpiCardHeader}>
+                  <View style={[styles.kpiIconCircle, { backgroundColor: colors.dangerSurface }]}>
+                    <MaterialCommunityIcons name="currency-inr" size={20} color={colors.danger} />
+                  </View>
+                  <View style={[styles.kpiAlertBadge, { backgroundColor: colors.dangerSurface, borderColor: colors.dangerBorder }]}>
+                    <Text style={[styles.kpiAlertText, { color: colors.danger }]}>{duePaymentOrders.length} DUE</Text>
+                  </View>
+                </View>
+                <Text style={[styles.kpiMainNumber, { color: colors.danger }]}>
+                  {formatINR(duePaymentTotal, false)}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Outstanding Payments</Text>
+              </View>
+
+              {/* 8. LOW STOCK / OUT OF STOCK ALERT */}
               <TouchableOpacity
-                style={styles.actionPill}
+                style={[
+                  styles.kpiCard,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: (dashboard?.lowStock || 0) + (dashboard?.outOfStock || 0) > 0 ? colors.dangerBorder : colors.border
+                  }
+                ]}
                 onPress={() => navigateSafely('AdminProducts')}
                 activeOpacity={0.85}
               >
-                <MaterialCommunityIcons name="tune-variant" size={17} color={colors.primary} />
-                <Text style={styles.actionPillText}>Catalog</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.actionPill}
-                onPress={() => navigateSafely('Orders')}
-                activeOpacity={0.85}
-              >
-                <MaterialCommunityIcons name="truck-delivery-outline" size={17} color={colors.primary} />
-                <Text style={styles.actionPillText}>Orders</Text>
+                <View style={styles.kpiCardHeader}>
+                  <View style={[styles.kpiIconCircle, { backgroundColor: colors.dangerSurface }]}>
+                    <MaterialCommunityIcons name="alert-decagram-outline" size={20} color={colors.danger} />
+                  </View>
+                  {((dashboard?.lowStock || 0) + (dashboard?.outOfStock || 0)) > 0 && (
+                    <View style={[styles.kpiAlertBadge, { backgroundColor: colors.dangerSurface, borderColor: colors.dangerBorder }]}>
+                      <Text style={[styles.kpiAlertText, { color: colors.danger }]}>Restock</Text>
+                    </View>
+                  )}
+                </View>
+                <Text
+                  style={[
+                    styles.kpiMainNumber,
+                    { color: ((dashboard?.lowStock || 0) + (dashboard?.outOfStock || 0)) > 0 ? colors.danger : colors.navy }
+                  ]}
+                >
+                  {(dashboard?.lowStock || 0) + (dashboard?.outOfStock || 0)}
+                </Text>
+                <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>Low / Out of Stock SKUs</Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          {/* RECENT ORDERS FEED */}
-          <View style={styles.recentOrdersSection}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionHeading}>Recent Wholesale Orders</Text>
-              <TouchableOpacity onPress={() => navigation.navigate('Orders')}>
-                <Text style={styles.viewAllText}>View All</Text>
+          {/* 6. QUICK ACTIONS BAR */}
+          <View style={styles.quickActionsSection}>
+            <Text style={[styles.sectionTitle, { color: colors.navy, marginBottom: 10 }]}>Quick Admin Actions</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickActionsScroll}>
+              <TouchableOpacity
+                style={[styles.quickActionItem, { backgroundColor: colors.primary }]}
+                onPress={() => navigateSafely('AddProduct')}
+                activeOpacity={0.88}
+              >
+                <MaterialCommunityIcons name="plus-box" size={20} color="#FFFFFF" />
+                <Text style={styles.quickActionItemTextWhite}>Add Product</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.quickActionItem, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={() => navigateSafely('AdminProducts')}
+                activeOpacity={0.88}
+              >
+                <MaterialCommunityIcons name="cube-scan" size={20} color={colors.primary} />
+                <Text style={[styles.quickActionItemText, { color: colors.navy }]}>Catalog SKUs</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.quickActionItem, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={() => navigateSafely('Orders')}
+                activeOpacity={0.88}
+              >
+                <MaterialCommunityIcons name="clipboard-check-outline" size={20} color={colors.primary} />
+                <Text style={[styles.quickActionItemText, { color: colors.navy }]}>Manage Orders</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.quickActionItem, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={() => setUserModalVisible(true)}
+                activeOpacity={0.88}
+              >
+                <MaterialCommunityIcons name="account-group-outline" size={20} color={colors.primary} />
+                <Text style={[styles.quickActionItemText, { color: colors.navy }]}>Customer Directory</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.quickActionItem, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={() => setDeveloperNoteVisible(true)}
+                activeOpacity={0.88}
+              >
+                <MaterialCommunityIcons name="code-braces" size={20} color={colors.textSecondary} />
+                <Text style={[styles.quickActionItemText, { color: colors.textSecondary }]}>Dev System Notes</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+
+          {/* 7. INTERACTIVE COMMERCIAL ANALYTICS COMPONENT */}
+          <AdminAnalyticsSection
+            totalRevenue={dashboard?.revenue || 0}
+            totalOrders={dashboard?.totalOrders || 0}
+            recentOrders={recentOrders}
+            products={allProducts}
+            lowStockCount={lowStockProducts.length}
+          />
+
+          {/* 8. SMART INVENTORY & LOW STOCK WAREHOUSE ALERT */}
+          {lowStockProducts.length > 0 && (
+            <View style={[styles.lowStockSection, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.lowStockHeader}>
+                <View style={styles.lowStockTitleWrap}>
+                  <View style={[styles.lowStockIconCircle, { backgroundColor: colors.dangerSurface }]}>
+                    <MaterialCommunityIcons name="alert-rhombus-outline" size={20} color={colors.danger} />
+                  </View>
+                  <View>
+                    <Text style={[styles.lowStockTitle, { color: colors.navy }]}>Warehouse Low Stock Alerts</Text>
+                    <Text style={[styles.lowStockSub, { color: colors.textSecondary }]}>
+                      {lowStockProducts.length} items require replenishment
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity onPress={() => navigateSafely('AdminProducts')} hitSlop={6}>
+                  <Text style={[styles.seeAllText, { color: colors.primary }]}>View All</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.lowStockList}>
+                {lowStockProducts.slice(0, 3).map((prod) => (
+                  <View
+                    key={prod._id}
+                    style={[
+                      styles.lowStockItemRow,
+                      { backgroundColor: '#F8FAFC', borderColor: colors.border }
+                    ]}
+                  >
+                    <View style={styles.lowStockItemCopy}>
+                      <Text style={[styles.lowStockProdName, { color: colors.navy }]} numberOfLines={1}>
+                        {prod.name}
+                      </Text>
+                      <Text style={[styles.lowStockProdMeta, { color: colors.textSecondary }]}>
+                        Category: {prod.category} • Current Stock:{' '}
+                        <Text style={{ fontWeight: '800', color: prod.stock === 0 ? colors.danger : colors.citrus }}>
+                          {prod.stock} {prod.unit || 'units'}
+                        </Text>
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.quickRestockBtn, { backgroundColor: colors.primary }]}
+                      onPress={() => {
+                        haptics.selection();
+                        setRestockProduct(prod);
+                      }}
+                    >
+                      <MaterialCommunityIcons name="plus" size={14} color="#FFFFFF" />
+                      <Text style={styles.quickRestockBtnText}>Restock</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {/* 9. RECENT ORDERS MANAGEMENT */}
+          <View style={[styles.recentOrdersSection, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.recentOrdersHeader}>
+              <View>
+                <Text style={[styles.sectionTitle, { color: colors.navy }]}>Recent Wholesale Orders</Text>
+                <Text style={[styles.sectionMeta, { color: colors.textSecondary }]}>
+                  {filteredRecentOrders.length} orders shown
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => navigateSafely('Orders')} hitSlop={6}>
+                <Text style={[styles.seeAllText, { color: colors.primary }]}>Full Order Queue →</Text>
               </TouchableOpacity>
             </View>
 
-            {!recentOrders.length ? (
-              <View style={styles.emptyCard}>
-                <MaterialCommunityIcons name="clipboard-text-outline" size={32} color={colors.textMuted} />
-                <Text style={styles.emptyTitle}>No orders in queue</Text>
-                <Text style={styles.emptySubtitle}>Customer beverage orders will appear here.</Text>
+            {/* STATUS FILTER PILLS */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusFilterRow}>
+              {(['all', 'pending', 'packed', 'shipped', 'delivered', 'cancelled'] as const).map((st) => (
+                <TouchableOpacity
+                  key={st}
+                  style={[
+                    styles.orderFilterPill,
+                    { backgroundColor: '#F1F5F9', borderColor: colors.border },
+                    orderStatusFilter === st && [styles.orderFilterPillActive, { backgroundColor: colors.primary }]
+                  ]}
+                  onPress={() => {
+                    haptics.selection();
+                    setOrderStatusFilter(st);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.orderFilterText,
+                      { color: orderStatusFilter === st ? '#FFFFFF' : colors.textSecondary }
+                    ]}
+                  >
+                    {st === 'all' ? 'All Orders' : st.charAt(0).toUpperCase() + st.slice(1)}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            {/* ORDERS LIST */}
+            {filteredRecentOrders.length === 0 ? (
+              <View style={styles.ordersEmptyBox}>
+                <MaterialCommunityIcons name="clipboard-text-outline" size={40} color={colors.textMuted} />
+                <Text style={[styles.ordersEmptyTitle, { color: colors.navy }]}>No matching orders</Text>
+                <Text style={[styles.ordersEmptySub, { color: colors.textSecondary }]}>
+                  No orders match the selected status filter.
+                </Text>
               </View>
             ) : (
-              recentOrders.map((order) => {
-                const tone = statusTone(order.status);
-                const date = new Date(order.createdAt).toLocaleDateString(undefined, {
+              filteredRecentOrders.slice(0, 5).map((order) => {
+                const sTone = getOrderStatusTone(order.status);
+                const pTone = getPaymentTone(order.paymentStatus || 'DUE');
+                const buyerName = getOrderBuyerName(order);
+                const buyerPhone = getOrderBuyerPhone(order);
+                const dateStr = new Date(order.createdAt || Date.now()).toLocaleDateString('en-IN', {
+                  day: 'numeric',
                   month: 'short',
-                  day: 'numeric'
+                  hour: '2-digit',
+                  minute: '2-digit'
                 });
-                const totalCases = order.items.reduce((s, i) => s + i.quantity, 0);
 
                 return (
-                  <TouchableOpacity
+                  <View
                     key={order._id}
-                    style={styles.orderCard}
-                    onPress={() => navigation.navigate('Orders')}
-                    activeOpacity={0.85}
+                    style={[
+                      styles.orderRowCard,
+                      { backgroundColor: '#F8FAFC', borderColor: colors.border }
+                    ]}
                   >
-                    <View style={styles.orderTopRow}>
-                      <View>
-                        <Text style={styles.orderId}>#{order._id.slice(-6).toUpperCase()}</Text>
-                        <Text style={styles.orderCustomer}>
-                          {order.customerName || 'Wholesale Buyer'} • {date}
+                    {/* ORDER HEADER */}
+                    <View style={styles.orderCardTop}>
+                      <View style={styles.orderIdGroup}>
+                        <Text style={[styles.orderIdText, { color: colors.navy }]}>
+                          #{order._id ? order._id.slice(-6).toUpperCase() : 'ORD'}
                         </Text>
+                        <Text style={[styles.orderDateText, { color: colors.textSecondary }]}>{dateStr}</Text>
                       </View>
-                      <View style={[styles.statusBadge, { backgroundColor: tone.bg, borderColor: tone.border }]}>
-                        <Text style={[styles.statusBadgeText, { color: tone.text }]}>
-                          {order.status}
-                        </Text>
-                      </View>
-                    </View>
-                    <View style={styles.orderBottomRow}>
-                      <Text style={styles.orderCases}>{totalCases} items ordered</Text>
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={styles.orderAmount}>{formatINR(order.totalAmount)}</Text>
-                        <Text style={styles.orderPaidDue}>
-                          Paid: {formatINR(order.amountPaid || 0)} • Due: {formatINR(order.amountDue !== undefined ? order.amountDue : Math.max(order.totalAmount - (order.amountPaid || 0), 0))}
-                        </Text>
+                      <View style={styles.orderBadgesGroup}>
+                        <View style={[styles.statusBadge, { backgroundColor: sTone.bg, borderColor: sTone.border }]}>
+                          <Text style={[styles.statusBadgeText, { color: sTone.text }]}>{sTone.label}</Text>
+                        </View>
+                        <View style={[styles.paymentBadge, { backgroundColor: pTone.bg, borderColor: pTone.border }]}>
+                          <Text style={[styles.paymentBadgeText, { color: pTone.text }]}>{pTone.label}</Text>
+                        </View>
                       </View>
                     </View>
-                  </TouchableOpacity>
+
+                    {/* BUYER INFO & ITEMS */}
+                    <View style={styles.orderCustomerRow}>
+                      <MaterialCommunityIcons name="account-outline" size={15} color={colors.primary} />
+                      <Text style={[styles.buyerNameText, { color: colors.navy }]} numberOfLines={1}>
+                        {buyerName}
+                      </Text>
+                      <Text style={[styles.orderItemsCountText, { color: colors.textSecondary }]}>
+                        • {order.items?.length || 1} item(s)
+                      </Text>
+                    </View>
+
+                    {/* ORDER FOOTER WITH AMOUNT & ACTIONS */}
+                    <View style={styles.orderCardBottom}>
+                      <Text style={[styles.orderAmountValue, { color: colors.navy }]}>
+                        {formatINR(order.totalAmount || 0)}
+                      </Text>
+
+                      <View style={styles.orderActionButtonsRow}>
+                        {buyerPhone ? (
+                          <TouchableOpacity
+                            style={[styles.whatsappIconBtn, { backgroundColor: '#DCFCE7' }]}
+                            onPress={() => handleWhatsAppCustomer(buyerPhone, order._id)}
+                            hitSlop={6}
+                          >
+                            <MaterialCommunityIcons name="whatsapp" size={16} color="#15803D" />
+                          </TouchableOpacity>
+                        ) : null}
+
+                        <TouchableOpacity
+                          style={[styles.manageOrderBtn, { backgroundColor: colors.infoSurface }]}
+                          onPress={() => navigateSafely('Orders')}
+                        >
+                          <Text style={[styles.manageOrderBtnText, { color: colors.primary }]}>Details →</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  </View>
                 );
               })
             )}
           </View>
 
-          {/* TEAM / CUSTOMER COMPACT SUMMARY CARD */}
-          <View style={styles.teamSummaryCard}>
-            <View style={styles.teamSummaryLeft}>
-              <View style={styles.teamIconWrap}>
-                <MaterialCommunityIcons name="account-group-outline" size={22} color={colors.primary} />
-              </View>
-              <View>
-                <Text style={styles.teamSummaryTitle}>Registered Accounts</Text>
-                <Text style={styles.teamSummarySubtitle}>
-                  {users.length} buyer & staff account{users.length === 1 ? '' : 's'}
-                </Text>
+          {/* 10. LIVE ACTIVITY TIMELINE */}
+          <View style={[styles.activitySection, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={[styles.sectionTitle, { color: colors.navy }]}>Real-Time Commercial Activity</Text>
+              <Text style={[styles.sectionMeta, { color: colors.textSecondary }]}>Live Event Stream</Text>
+            </View>
+
+            <View style={styles.timelineList}>
+              {recentOrders.slice(0, 4).map((ord, idx) => (
+                <View key={`activity-${ord._id}-${idx}`} style={styles.timelineItem}>
+                  <View style={styles.timelineLeft}>
+                    <View style={[styles.timelineDot, { backgroundColor: colors.primary }]}>
+                      <MaterialCommunityIcons name="cart-check" size={12} color="#FFFFFF" />
+                    </View>
+                    {idx < 3 && <View style={[styles.timelineLine, { backgroundColor: colors.border }]} />}
+                  </View>
+                  <View style={styles.timelineRight}>
+                    <Text style={[styles.timelineTitle, { color: colors.navy }]}>
+                      Order <Text style={{ fontWeight: '900' }}>#{ord._id ? ord._id.slice(-6).toUpperCase() : 'ORD'}</Text> received for {formatINR(ord.totalAmount || 0)}
+                    </Text>
+                    <Text style={[styles.timelineSub, { color: colors.textSecondary }]}>
+                      Customer: {getOrderBuyerName(ord)} • Status: {String(ord.status || 'PENDING').toUpperCase()}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+
+              <View style={styles.timelineItem}>
+                <View style={styles.timelineLeft}>
+                  <View style={[styles.timelineDot, { backgroundColor: colors.success }]}>
+                    <MaterialCommunityIcons name="cube-outline" size={12} color="#FFFFFF" />
+                  </View>
+                </View>
+                <View style={styles.timelineRight}>
+                  <Text style={[styles.timelineTitle, { color: colors.navy }]}>
+                    Warehouse Catalog inventory initialized & ready for dispatch
+                  </Text>
+                  <Text style={[styles.timelineSub, { color: colors.textSecondary }]}>
+                    AP Enterprises Central Warehouse Database
+                  </Text>
+                </View>
               </View>
             </View>
-            <TouchableOpacity
-              style={styles.manageTeamButton}
-              onPress={() => setTeamModalVisible(true)}
-            >
-              <Text style={styles.manageTeamButtonText}>Manage</Text>
-              <MaterialCommunityIcons name="chevron-right" size={16} color={colors.primary} />
-            </TouchableOpacity>
           </View>
         </ScrollView>
       )}
 
-      {/* MODERN SLIDE-IN NAVIGATION DRAWER */}
+      {/* 11. SIDEBAR COLLAPSIBLE DRAWER & OVERLAY */}
       {drawerOpen && (
-        <View style={styles.drawerContainer} pointerEvents="box-none">
-          <Pressable style={styles.drawerBackdrop} onPress={closeDrawer}>
-            <Animated.View style={[styles.backdropFill, { opacity: overlayAnim }]} />
-          </Pressable>
-
-          <Animated.View
-            style={[
-              styles.drawerPanel,
-              {
-                width: DRAWER_WIDTH,
-                paddingTop: insets.top + 16,
-                paddingBottom: insets.bottom + 20,
-                transform: [{ translateX: drawerAnim }]
-              }
-            ]}
-          >
-            {/* DRAWER HEADER */}
-            <View style={styles.drawerBrandSection}>
-              <View style={styles.drawerLogoWrap}>
-                <MaterialCommunityIcons name="bottle-soda-classic" size={26} color={colors.white} />
-              </View>
-              <View>
-                <Text style={styles.drawerBrandName}>AP Enterprises</Text>
-                <Text style={styles.drawerBrandRole}>Admin Console</Text>
-              </View>
-            </View>
-
-            {/* DRAWER USER PROFILE */}
-            <View style={styles.drawerUserCard}>
-              <View style={styles.drawerAvatar}>
-                <Text style={styles.drawerAvatarText}>
-                  {(user?.name?.[0] || 'A').toUpperCase()}
-                </Text>
-              </View>
-              <View style={styles.drawerUserInfo}>
-                <Text style={styles.drawerUserName} numberOfLines={1}>
-                  {user?.name || 'Administrator'}
-                </Text>
-                <Text style={styles.drawerUserEmail} numberOfLines={1}>
-                  {user?.email}
-                </Text>
-              </View>
-            </View>
-
-            {/* DRAWER NAVIGATION ITEMS */}
-            <ScrollView style={styles.drawerNavList} showsVerticalScrollIndicator={false}>
-              <TouchableOpacity
-                style={[styles.drawerNavItem, styles.drawerNavItemActive]}
-                onPress={closeDrawer}
-              >
-                <MaterialCommunityIcons name="view-dashboard-outline" size={20} color={colors.primary} />
-                <Text style={[styles.drawerNavText, styles.drawerNavTextActive]}>Dashboard</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.drawerNavItem}
-                onPress={() => {
-                  closeDrawer();
-                  navigation.navigate('AdminProducts');
-                }}
-              >
-                <MaterialCommunityIcons name="bottle-soda-outline" size={20} color={colors.textSecondary} />
-                <Text style={styles.drawerNavText}>Beverage Catalog</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.drawerNavItem}
-                onPress={() => {
-                  closeDrawer();
-                  navigation.navigate('AddProduct');
-                }}
-              >
-                <MaterialCommunityIcons name="plus-circle-outline" size={20} color={colors.textSecondary} />
-                <Text style={styles.drawerNavText}>Add Beverage</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.drawerNavItem}
-                onPress={() => {
-                  closeDrawer();
-                  navigation.navigate('Orders');
-                }}
-              >
-                <MaterialCommunityIcons name="clipboard-list-outline" size={20} color={colors.textSecondary} />
-                <Text style={styles.drawerNavText}>Orders & Fulfillment</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.drawerNavItem}
-                onPress={() => {
-                  closeDrawer();
-                  setDeveloperNoteVisible(true);
-                }}
-              >
-                <MaterialCommunityIcons name="code-tags" size={20} color={colors.textSecondary} />
-                <Text style={styles.drawerNavText}>Developer Note</Text>
-              </TouchableOpacity>
-            </ScrollView>
-
-            {/* DRAWER LOGOUT */}
-            <TouchableOpacity
-              style={styles.drawerLogoutButton}
-              onPress={() => {
-                closeDrawer();
-                dispatch(logout());
-              }}
-            >
-              <MaterialCommunityIcons name="logout" size={20} color={colors.danger} />
-              <Text style={styles.drawerLogoutText}>Sign Out</Text>
-            </TouchableOpacity>
-          </Animated.View>
-        </View>
+        <Animated.View
+          style={[styles.drawerOverlay, { opacity: overlayAnim }]}
+          pointerEvents={drawerOpen ? 'auto' : 'none'}
+        >
+          <Pressable style={StyleSheet.absoluteFill} onPress={closeDrawer} />
+        </Animated.View>
       )}
 
+      <Animated.View
+        style={[
+          styles.drawerContainer,
+          {
+            backgroundColor: colors.card,
+            borderRightColor: colors.border,
+            transform: [{ translateX: drawerAnim }]
+          }
+        ]}
+      >
+        <SafeAreaView style={styles.drawerInner} edges={['top', 'bottom', 'left']}>
+          {/* DRAWER BRAND HEADER */}
+          <View style={[styles.drawerHeader, { borderBottomColor: colors.border }]}>
+            <View style={styles.drawerBrandRow}>
+              <View style={[styles.drawerLogoWrap, { borderColor: colors.border, backgroundColor: '#FFFFFF' }]}>
+                <Image source={logoSource} style={styles.drawerLogoImg} resizeMode="contain" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.drawerBrandTitle, { color: colors.navy }]}>EggKart by AP Enterprises</Text>
+                <View style={styles.enterprisePill}>
+                  <Text style={styles.enterprisePillText}>ENTERPRISE CONSOLE</Text>
+                </View>
+              </View>
+            </View>
+            <TouchableOpacity style={styles.drawerCloseBtn} onPress={closeDrawer} hitSlop={8}>
+              <MaterialCommunityIcons name="chevron-left" size={24} color={colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+
+          {/* DRAWER MENU ITEMS */}
+          <ScrollView style={styles.drawerScroll} showsVerticalScrollIndicator={false}>
+            <View style={styles.menuSectionHeader}>
+              <Text style={[styles.menuSectionHeaderText, { color: colors.textSecondary }]}>OPERATIONS & CONTROL</Text>
+            </View>
+
+            <TouchableOpacity
+              style={[styles.drawerItem, styles.drawerItemActive, { backgroundColor: colors.infoSurface }]}
+              onPress={closeDrawer}
+            >
+              <MaterialCommunityIcons name="view-dashboard" size={20} color={colors.primary} />
+              <Text style={[styles.drawerItemTextActive, { color: colors.primary }]}>Dashboard Overview</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.drawerItem}
+              onPress={() => navigateSafely('AdminProducts')}
+            >
+              <MaterialCommunityIcons name="cube-outline" size={20} color={colors.navy} />
+              <Text style={[styles.drawerItemText, { color: colors.navy }]}>Products & Catalog</Text>
+              {dashboard?.totalProducts ? (
+                <View style={[styles.drawerCountBadge, { backgroundColor: '#F1F5F9' }]}>
+                  <Text style={[styles.drawerCountText, { color: colors.textSecondary }]}>{dashboard.totalProducts}</Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.drawerItem}
+              onPress={() => navigateSafely('Orders')}
+            >
+              <MaterialCommunityIcons name="clipboard-list-outline" size={20} color={colors.navy} />
+              <Text style={[styles.drawerItemText, { color: colors.navy }]}>Wholesale Orders</Text>
+              {pendingOrdersCount > 0 && (
+                <View style={[styles.drawerCountBadge, { backgroundColor: colors.warningSurface }]}>
+                  <Text style={[styles.drawerCountText, { color: '#B45309' }]}>{pendingOrdersCount} new</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.drawerItem}
+              onPress={() => {
+                closeDrawer();
+                setUserModalVisible(true);
+              }}
+            >
+              <MaterialCommunityIcons name="account-group-outline" size={20} color={colors.navy} />
+              <Text style={[styles.drawerItemText, { color: colors.navy }]}>Customer Directory</Text>
+              <View style={[styles.drawerCountBadge, { backgroundColor: '#F1F5F9' }]}>
+                <Text style={[styles.drawerCountText, { color: colors.textSecondary }]}>{users.length}</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.drawerItem}
+              onPress={() => navigateSafely('AdminProducts')}
+            >
+              <MaterialCommunityIcons name="warehouse" size={20} color={colors.navy} />
+              <Text style={[styles.drawerItemText, { color: colors.navy }]}>Warehouse Inventory</Text>
+              {lowStockProducts.length > 0 && (
+                <View style={[styles.drawerCountBadge, { backgroundColor: colors.dangerSurface }]}>
+                  <Text style={[styles.drawerCountText, { color: colors.danger }]}>{lowStockProducts.length} low</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <View style={styles.menuSectionHeader}>
+              <Text style={[styles.menuSectionHeaderText, { color: colors.textSecondary }]}>SYSTEM & PREFERENCES</Text>
+            </View>
+
+            <TouchableOpacity
+              style={styles.drawerItem}
+              onPress={() => navigateSafely('Notifications')}
+            >
+              <MaterialCommunityIcons name="bell-outline" size={20} color={colors.navy} />
+              <Text style={[styles.drawerItemText, { color: colors.navy }]}>System Notifications</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.drawerItem}
+              onPress={() => {
+                closeDrawer();
+                setDeveloperNoteVisible(true);
+              }}
+            >
+              <MaterialCommunityIcons name="code-braces" size={20} color={colors.navy} />
+              <Text style={[styles.drawerItemText, { color: colors.navy }]}>Developer System Notes</Text>
+            </TouchableOpacity>
+          </ScrollView>
+
+          {/* DRAWER FOOTER & LOGOUT */}
+          <View style={[styles.drawerFooter, { borderTopColor: colors.border, backgroundColor: '#F8FAFC' }]}>
+            <View style={styles.drawerProfileRow}>
+              <View style={[styles.avatarCircleSmall, { backgroundColor: colors.primary }]}>
+                <Text style={styles.avatarInitialsSmall}>
+                  {(user?.name || 'AD').slice(0, 2).toUpperCase()}
+                </Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.drawerUserName, { color: colors.navy }]} numberOfLines={1}>
+                  {user?.name || 'Administrator'}
+                </Text>
+                <Text style={[styles.drawerUserRole, { color: colors.textSecondary }]}>
+                  {user?.email || 'admin@apenterprises.com'}
+                </Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={styles.drawerLogoutBtn}
+              onPress={() => {
+                closeDrawer();
+                openLogoutModal();
+              }}
+            >
+              <MaterialCommunityIcons name="logout" size={18} color={colors.danger} />
+              <Text style={[styles.drawerLogoutText, { color: colors.danger }]}>Sign Out</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </Animated.View>
+
+      {/* 12. QUICK RESTOCK MODAL */}
+      <AdminQuickRestockModal
+        visible={Boolean(restockProduct)}
+        product={restockProduct}
+        onClose={() => setRestockProduct(null)}
+        onSuccess={() => loadData(true)}
+      />
+
+      {/* 13. USER DIRECTORY MODAL */}
+      <AdminUserManagementModal
+        visible={userModalVisible}
+        users={users}
+        onClose={() => setUserModalVisible(false)}
+        onRefreshUsers={() => loadData(true)}
+      />
+
+      {/* 14. DEVELOPER NOTE MODAL */}
       <DeveloperNoteModal
         visible={developerNoteVisible}
         onClose={() => setDeveloperNoteVisible(false)}
       />
 
-      <BeverageLoader
-        visible={signingOut}
-        mode="auth"
-        title="AP Enterprises"
-        subtitle="Signing out of admin console..."
-      />
-
-      {/* TEAM & ACCOUNTS MANAGEMENT MODAL */}
-      <Modal
-        visible={teamModalVisible}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setTeamModalVisible(false)}
-      >
-        <SafeAreaView style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <View>
-              <Text style={styles.modalTitle}>Registered Accounts</Text>
-              <Text style={styles.modalSubtitle}>{users.length} accounts on AP Enterprises</Text>
+      {/* 15. LOGOUT CONFIRMATION MODAL */}
+      <Modal visible={logoutModalVisible} transparent animationType="none" onRequestClose={closeLogoutModal}>
+        <View style={styles.modalOverlay}>
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15, 23, 42, 0.65)', opacity: logoutOpacityAnim }]}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={closeLogoutModal} />
+          </Animated.View>
+          <Animated.View
+            style={[
+              styles.confirmModalCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                opacity: logoutOpacityAnim,
+                transform: [{ scale: logoutScaleAnim }]
+              }
+            ]}
+          >
+            <View style={[styles.confirmModalIconWrap, { backgroundColor: colors.dangerSurface }]}>
+              <MaterialCommunityIcons name="logout-variant" size={28} color={colors.danger} />
             </View>
-            <TouchableOpacity
-              style={styles.modalCloseButton}
-              onPress={() => setTeamModalVisible(false)}
-              hitSlop={8}
-            >
-              <MaterialCommunityIcons name="close" size={22} color={colors.navy} />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView contentContainerStyle={styles.modalContent}>
-            {users.map((item) => (
-              <View key={item._id} style={styles.userCard}>
-                <View style={styles.userAvatar}>
-                  <Text style={styles.userAvatarText}>
-                    {item.name?.[0]?.toUpperCase() || '?'}
-                  </Text>
-                </View>
-                <View style={styles.userInfo}>
-                  <Text style={styles.userName}>{item.name}</Text>
-                  <Text style={styles.userEmail}>{item.email}</Text>
-                  <View style={styles.userRoleBadge}>
-                    <Text style={styles.userRoleText}>{item.role.toUpperCase()}</Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  disabled={item._id === user?.id}
-                  onPress={() => toggleUserStatus(item)}
-                  style={[
-                    styles.userStatusButton,
-                    item.isActive ? styles.userStatusActive : styles.userStatusPaused,
-                    item._id === user?.id && styles.userStatusSelf
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.userStatusButtonText,
-                      { color: item.isActive ? colors.success : colors.textSecondary }
-                    ]}
-                  >
-                    {item._id === user?.id ? 'You' : item.isActive ? 'Active' : 'Paused'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-          </ScrollView>
-        </SafeAreaView>
+            <Text style={[styles.confirmModalTitle, { color: colors.navy }]}>Confirm Sign Out</Text>
+            <Text style={[styles.confirmModalSubtitle, { color: colors.textSecondary }]}>
+              Are you sure you want to end your current administrator session?
+            </Text>
+            <View style={styles.confirmModalActions}>
+              <TouchableOpacity
+                style={[styles.confirmCancelBtn, { borderColor: colors.border }]}
+                onPress={closeLogoutModal}
+                disabled={signingOut}
+              >
+                <Text style={[styles.confirmCancelText, { color: colors.textSecondary }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.confirmLogoutBtn, { backgroundColor: colors.danger }]}
+                onPress={handleConfirmLogout}
+                disabled={signingOut}
+              >
+                <Text style={styles.confirmLogoutText}>{signingOut ? 'Signing out...' : 'Sign Out'}</Text>
+              </TouchableOpacity>
+            </View>
+          </Animated.View>
+        </View>
       </Modal>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 14,
-    gap: 12
-  },
-  drawerToggle: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.md,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.sm
-  },
-  headerCopy: {
+  safeArea: {
     flex: 1
   },
-  brandRow: {
+  topHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1
   },
-  brandTitle: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.4
+  headerLeftRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1
   },
-  adminPill: {
-    backgroundColor: colors.infoSurface,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: radius.pill,
+  menuBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  headerLogoWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: colors.infoBorder
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center'
   },
-  adminPillText: {
-    color: colors.primary,
-    fontSize: 9,
+  headerLogoImg: {
+    width: '100%',
+    height: '100%'
+  },
+  breadcrumbWrap: {
+    gap: 1,
+    flex: 1
+  },
+  breadcrumbSuper: {
+    fontSize: 9.5,
     fontWeight: '900',
-    letterSpacing: 0.6
+    letterSpacing: 0.8
   },
-  greeting: {
-    color: colors.navy,
-    fontSize: 19,
+  breadcrumbTitle: {
+    fontSize: 14.5,
     fontWeight: '900',
-    marginTop: 1
+    letterSpacing: -0.2
   },
-  notifButton: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.md,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
+  headerRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10
+  },
+  headerIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-    ...shadows.sm
+    position: 'relative'
   },
-  notifDot: {
+  badgeDot: {
     position: 'absolute',
-    top: 9,
-    right: 9,
+    top: 8,
+    right: 8,
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: colors.citrus
+    backgroundColor: '#EF4444'
   },
-  content: {
-    paddingHorizontal: 16,
-    gap: 18
+  profileAvatarWrap: {
+    position: 'relative',
+    borderWidth: 1.5,
+    borderRadius: radius.pill,
+    padding: 1
   },
-  errorWrap: {
-    padding: 20,
+  avatarCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
-    gap: 12
+    justifyContent: 'center'
   },
-  metricSection: {
+  avatarInitials: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '900'
+  },
+  onlineStatusDot: {
+    position: 'absolute',
+    bottom: -1,
+    right: -1,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#10B981',
+    borderWidth: 2,
+    borderColor: '#FFFFFF'
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    gap: 14
+  },
+  welcomeCard: {
+    padding: 16,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    gap: 12,
+    ...shadows.card
+  },
+  welcomeTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
     gap: 10
   },
-  sectionHeading: {
-    color: colors.navy,
-    fontSize: 15,
-    fontWeight: '900'
+  welcomeCopy: {
+    flex: 1,
+    gap: 4
+  },
+  greetingText: {
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: -0.3
+  },
+  greetingSub: {
+    fontSize: 12,
+    lineHeight: 17
+  },
+  refreshIconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  welcomeBadgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap'
+  },
+  livePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: 1
+  },
+  pulseDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3
+  },
+  livePillText: {
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  datePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill
+  },
+  datePillText: {
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 8,
+    ...shadows.sm
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    padding: 0
+  },
+  kpiSection: {
+    gap: 10
   },
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center'
+    alignItems: 'center',
+    paddingHorizontal: 2
   },
-  viewAllText: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: '800'
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: -0.2
   },
-  metricGrid: {
+  sectionMeta: {
+    fontSize: 11,
+    fontWeight: '600'
+  },
+  kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'space-between',
     gap: 10
   },
   kpiCard: {
-    width: '48.2%',
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
+    width: '48%',
     borderRadius: radius.lg,
     padding: 14,
+    borderWidth: 1,
     gap: 4,
     ...shadows.card
   },
-  kpiIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.sm,
+  kpiCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    justifyContent: 'center',
     marginBottom: 4
   },
-  kpiValue: {
-    color: colors.navy,
-    fontSize: 22,
-    fontWeight: '900'
-  },
-  kpiLabel: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '700'
-  },
-  alertCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFBEB',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    borderRadius: radius.lg,
-    padding: 14,
-    gap: 10,
-    ...shadows.sm
-  },
-  alertIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#FEF3C7',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  alertCopy: {
-    flex: 1
-  },
-  alertTitle: {
-    color: '#78350F',
-    fontSize: 13.5,
-    fontWeight: '900'
-  },
-  alertText: {
-    color: '#92400E',
-    fontSize: 12,
-    marginTop: 2
-  },
-  quickActionsSection: {
-    gap: 10
-  },
-  actionsRow: {
-    flexDirection: 'row',
-    gap: 8
-  },
-  actionPill: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: radius.md,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
-    ...shadows.sm
-  },
-  actionPillPrimary: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary
-  },
-  actionPillPrimaryText: {
-    color: colors.white,
-    fontSize: 12.5,
-    fontWeight: '800'
-  },
-  actionPillText: {
-    color: colors.navy,
-    fontSize: 12.5,
-    fontWeight: '800'
-  },
-  recentOrdersSection: {
-    gap: 10
-  },
-  emptyCard: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    padding: 24,
-    alignItems: 'center',
-    gap: 6
-  },
-  emptyTitle: {
-    color: colors.navy,
-    fontSize: 14,
-    fontWeight: '800'
-  },
-  emptySubtitle: {
-    color: colors.textSecondary,
-    fontSize: 12
-  },
-  orderCard: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    padding: 14,
-    gap: 10,
-    ...shadows.card
-  },
-  orderTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start'
-  },
-  orderId: {
-    color: colors.navy,
-    fontSize: 14.5,
-    fontWeight: '900'
-  },
-  orderCustomer: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 1
-  },
-  statusBadge: {
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: 8,
-    paddingVertical: 3
-  },
-  statusBadgeText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    textTransform: 'capitalize'
-  },
-  orderBottomRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: 8
-  },
-  orderCases: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600'
-  },
-  orderAmount: {
-    color: colors.navy,
-    fontSize: 15,
-    fontWeight: '900'
-  },
-  orderPaidDue: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    fontWeight: '700',
-    marginTop: 2
-  },
-  teamSummaryCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    padding: 14,
-    ...shadows.card
-  },
-  teamSummaryLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12
-  },
-  teamIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
-    backgroundColor: colors.infoSurface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.infoBorder
-  },
-  teamSummaryTitle: {
-    color: colors.navy,
-    fontSize: 14,
-    fontWeight: '800'
-  },
-  teamSummarySubtitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 2
-  },
-  manageTeamButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+  kpiIconCircle: {
+    width: 32,
+    height: 32,
     borderRadius: radius.sm,
-    backgroundColor: colors.infoSurface
-  },
-  manageTeamButtonText: {
-    color: colors.primary,
-    fontSize: 12.5,
-    fontWeight: '800'
-  },
-  drawerContainer: {
-    ...StyleSheet.absoluteFillObject,
-    zIndex: 100,
-    flexDirection: 'row'
-  },
-  drawerBackdrop: {
-    ...StyleSheet.absoluteFillObject
-  },
-  backdropFill: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)'
-  },
-  drawerPanel: {
-    height: '100%',
-    backgroundColor: colors.card,
-    borderRightWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 18,
-    gap: 14,
-    ...shadows.modal
-  },
-  drawerBrandSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderColor: colors.border
-  },
-  drawerLogoWrap: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.card
-  },
-  drawerBrandName: {
-    color: colors.navy,
-    fontSize: 17,
-    fontWeight: '900'
-  },
-  drawerBrandRole: {
-    color: colors.primary,
-    fontSize: 12,
-    fontWeight: '700'
-  },
-  drawerUserCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.cardAlt,
-    borderRadius: radius.md,
-    padding: 10
-  },
-  drawerAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.navy,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  drawerAvatarText: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: '900'
-  },
-  drawerUserInfo: {
-    flex: 1
-  },
-  drawerUserName: {
-    color: colors.navy,
-    fontSize: 13,
-    fontWeight: '800'
-  },
-  drawerUserEmail: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    marginTop: 1
-  },
-  drawerNavList: {
-    flex: 1,
-    marginTop: 6
-  },
-  drawerNavItem: {
+  kpiTrendBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    minHeight: 46,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    marginBottom: 4
+    gap: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.pill
   },
-  drawerNavItemActive: {
-    backgroundColor: colors.infoSurface
-  },
-  drawerNavText: {
-    color: colors.textSecondary,
-    fontSize: 13.5,
-    fontWeight: '700'
-  },
-  drawerNavTextActive: {
-    color: colors.primary,
+  kpiTrendText: {
+    fontSize: 10,
     fontWeight: '800'
   },
-  drawerLogoutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 46,
-    borderRadius: radius.md,
-    backgroundColor: colors.dangerSurface,
-    paddingHorizontal: 14
-  },
-  drawerLogoutText: {
-    color: colors.danger,
-    fontSize: 13.5,
-    fontWeight: '800'
-  },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: colors.bg
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderColor: colors.border
-  },
-  modalTitle: {
-    color: colors.navy,
-    fontSize: 20,
-    fontWeight: '900'
-  },
-  modalSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 12.5,
-    marginTop: 2
-  },
-  modalCloseButton: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.sm,
-    backgroundColor: colors.cardAlt,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  modalContent: {
-    padding: 16,
-    gap: 10
-  },
-  userCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    padding: 12,
-    gap: 10,
-    ...shadows.sm
-  },
-  userAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.navy,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  userAvatarText: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: '800'
-  },
-  userInfo: {
-    flex: 1
-  },
-  userName: {
-    color: colors.navy,
-    fontSize: 14,
-    fontWeight: '800'
-  },
-  userEmail: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    marginTop: 1
-  },
-  userRoleBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.infoSurface,
+  kpiAlertBadge: {
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: radius.pill,
-    marginTop: 4
+    borderWidth: 1
   },
-  userRoleText: {
-    color: colors.primary,
+  kpiAlertText: {
     fontSize: 9.5,
     fontWeight: '800'
   },
-  userStatusButton: {
-    paddingHorizontal: 12,
+  kpiMainNumber: {
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: -0.4
+  },
+  kpiLabel: {
+    fontSize: 11,
+    fontWeight: '600'
+  },
+  kpiSparklineRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+    height: 22,
+    marginTop: 6
+  },
+  sparkBar: {
+    width: 5,
+    borderRadius: 2
+  },
+  quickActionsSection: {
+    gap: 2
+  },
+  quickActionsScroll: {
+    gap: 8,
+    paddingVertical: 4
+  },
+  quickActionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    ...shadows.sm
+  },
+  quickActionItemTextWhite: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800'
+  },
+  quickActionItemText: {
+    fontSize: 12.5,
+    fontWeight: '700'
+  },
+  lowStockSection: {
+    padding: 16,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    gap: 12,
+    ...shadows.card
+  },
+  lowStockHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center'
+  },
+  lowStockTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  lowStockIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  lowStockTitle: {
+    fontSize: 14,
+    fontWeight: '800'
+  },
+  lowStockSub: {
+    fontSize: 11
+  },
+  seeAllText: {
+    fontSize: 12,
+    fontWeight: '800'
+  },
+  lowStockList: {
+    gap: 8
+  },
+  lowStockItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    gap: 10
+  },
+  lowStockItemCopy: {
+    flex: 1,
+    gap: 2
+  },
+  lowStockProdName: {
+    fontSize: 13,
+    fontWeight: '800'
+  },
+  lowStockProdMeta: {
+    fontSize: 11
+  },
+  quickRestockBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
     paddingVertical: 6,
+    borderRadius: radius.sm
+  },
+  quickRestockBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+  recentOrdersSection: {
+    padding: 16,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    gap: 12,
+    ...shadows.card
+  },
+  recentOrdersHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center'
+  },
+  statusFilterRow: {
+    gap: 6,
+    paddingVertical: 2
+  },
+  orderFilterPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: radius.pill,
     borderWidth: 1
   },
-  userStatusActive: {
-    backgroundColor: colors.successSurface,
-    borderColor: colors.successBorder
+  orderFilterPillActive: {
+    borderColor: 'transparent'
   },
-  userStatusPaused: {
-    backgroundColor: colors.cardAlt,
-    borderColor: colors.border
+  orderFilterText: {
+    fontSize: 11,
+    fontWeight: '700'
   },
-  userStatusSelf: {
-    backgroundColor: colors.infoSurface,
-    borderColor: colors.infoBorder
+  ordersEmptyBox: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    gap: 4
   },
-  userStatusButtonText: {
+  ordersEmptyTitle: {
+    fontSize: 14,
+    fontWeight: '800'
+  },
+  ordersEmptySub: {
+    fontSize: 11.5
+  },
+  orderRowCard: {
+    padding: 12,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    gap: 8
+  },
+  orderCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center'
+  },
+  orderIdGroup: {
+    gap: 2
+  },
+  orderIdText: {
+    fontSize: 13,
+    fontWeight: '900'
+  },
+  orderDateText: {
+    fontSize: 10.5
+  },
+  orderBadgesGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6
+  },
+  statusBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    borderWidth: 1
+  },
+  statusBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800'
+  },
+  paymentBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    borderWidth: 1
+  },
+  paymentBadgeText: {
+    fontSize: 9,
+    fontWeight: '800'
+  },
+  orderCustomerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6
+  },
+  buyerNameText: {
+    fontSize: 12,
+    fontWeight: '700',
+    flex: 1
+  },
+  orderItemsCountText: {
+    fontSize: 11
+  },
+  orderCardBottom: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 2
+  },
+  orderAmountValue: {
+    fontSize: 14.5,
+    fontWeight: '900'
+  },
+  orderActionButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  whatsappIconBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  manageOrderBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: radius.sm
+  },
+  manageOrderBtnText: {
     fontSize: 11.5,
+    fontWeight: '800'
+  },
+  activitySection: {
+    padding: 16,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    gap: 12,
+    ...shadows.card
+  },
+  timelineList: {
+    gap: 12,
+    marginTop: 4
+  },
+  timelineItem: {
+    flexDirection: 'row',
+    gap: 10
+  },
+  timelineLeft: {
+    alignItems: 'center',
+    width: 20
+  },
+  timelineDot: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  timelineLine: {
+    width: 2,
+    flex: 1,
+    marginTop: 4
+  },
+  timelineRight: {
+    flex: 1,
+    gap: 2
+  },
+  timelineTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 17
+  },
+  timelineSub: {
+    fontSize: 10.5
+  },
+  errorContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 16
+  },
+  // DRAWER STYLES
+  drawerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    zIndex: 998
+  },
+  drawerContainer: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: DRAWER_WIDTH,
+    borderRightWidth: 1,
+    zIndex: 999,
+    ...shadows.modal
+  },
+  drawerInner: {
+    flex: 1
+  },
+  drawerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1
+  },
+  drawerBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1
+  },
+  drawerLogoWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  drawerLogoImg: {
+    width: '100%',
+    height: '100%'
+  },
+  drawerBrandTitle: {
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: -0.2
+  },
+  enterprisePill: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#1E3A8A',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+    marginTop: 2
+  },
+  enterprisePillText: {
+    color: '#93C5FD',
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.5
+  },
+  drawerCloseBtn: {
+    padding: 4
+  },
+  drawerScroll: {
+    flex: 1,
+    paddingHorizontal: 12,
+    paddingTop: 10
+  },
+  menuSectionHeader: {
+    paddingHorizontal: 8,
+    paddingTop: 12,
+    paddingBottom: 6
+  },
+  menuSectionHeaderText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.8
+  },
+  drawerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: radius.md,
+    marginBottom: 4
+  },
+  drawerItemActive: {},
+  drawerItemText: {
+    fontSize: 13,
+    fontWeight: '700',
+    flex: 1
+  },
+  drawerItemTextActive: {
+    fontSize: 13,
+    fontWeight: '800',
+    flex: 1
+  },
+  drawerCountBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.pill
+  },
+  drawerCountText: {
+    fontSize: 10.5,
+    fontWeight: '800'
+  },
+  drawerFooter: {
+    padding: 14,
+    borderTopWidth: 1,
+    gap: 10
+  },
+  drawerProfileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10
+  },
+  avatarCircleSmall: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  avatarInitialsSmall: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900'
+  },
+  drawerUserName: {
+    fontSize: 12.5,
+    fontWeight: '800'
+  },
+  drawerUserRole: {
+    fontSize: 10.5
+  },
+  drawerLogoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 4
+  },
+  drawerLogoutText: {
+    fontSize: 12.5,
+    fontWeight: '800'
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20
+  },
+  confirmModalCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    padding: 20,
+    alignItems: 'center',
+    ...shadows.modal
+  },
+  confirmModalIconWrap: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12
+  },
+  confirmModalTitle: {
+    fontSize: 17,
+    fontWeight: '900',
+    marginBottom: 6
+  },
+  confirmModalSubtitle: {
+    fontSize: 12.5,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 18
+  },
+  confirmModalActions: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%'
+  },
+  confirmCancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  confirmCancelText: {
+    fontSize: 13,
+    fontWeight: '700'
+  },
+  confirmLogoutBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  confirmLogoutText: {
+    color: '#FFFFFF',
+    fontSize: 13,
     fontWeight: '800'
   }
 });

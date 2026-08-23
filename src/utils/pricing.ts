@@ -8,7 +8,10 @@ export type PricingTier = {
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
-export const getPricingTiers = (product: Product): PricingTier[] => {
+export const getPricingTiers = (product?: Product | null): PricingTier[] => {
+  if (!product || typeof product !== 'object') {
+    return [{ minQty: 1, unitPrice: 0, label: '1+ units' }];
+  }
   const moq = Math.max(1, product.minOrderQuantity || 1);
   const basePrice = Number(product.price || 0);
 
@@ -22,11 +25,11 @@ export const getPricingTiers = (product: Product): PricingTier[] => {
   ];
 };
 
-export const getTieredUnitPrice = (product: Product, quantity: number): number => {
+export const getTieredUnitPrice = (product?: Product | null, quantity?: number): number => {
   const tiers = getPricingTiers(product);
-  const qty = Math.max(1, quantity);
+  const qty = Math.max(1, Number(quantity) || 1);
 
-  let selected = tiers[0].unitPrice;
+  let selected = tiers[0]?.unitPrice ?? 0;
   for (const tier of tiers) {
     if (qty >= tier.minQty) {
       selected = tier.unitPrice;
@@ -36,9 +39,9 @@ export const getTieredUnitPrice = (product: Product, quantity: number): number =
   return selected;
 };
 
-export const getLinePricing = (product: Product, quantity: number) => {
-  const qty = Math.max(1, quantity);
-  const baseUnit = Number(product.price || 0);
+export const getLinePricing = (product?: Product | null, quantity?: number) => {
+  const qty = Math.max(1, Number(quantity) || 1);
+  const baseUnit = Number(product?.price || 0);
   const unitPrice = getTieredUnitPrice(product, qty);
   const subtotal = round2(unitPrice * qty);
   const savings = round2(Math.max(0, (baseUnit - unitPrice) * qty));

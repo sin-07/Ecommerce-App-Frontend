@@ -82,7 +82,7 @@ AnimatedProductCell.displayName = 'AnimatedProductCell';
 export const CatalogScreen: React.FC<Props> = ({ navigation, route }) => {
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { items, loading, loadingMore, error, page, totalPages, categories: backendCategories } = useAppSelector(
     (state) => state.products
   );
@@ -286,7 +286,8 @@ export const CatalogScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const getCartQuantityForProduct = useCallback(
     (productId: string) => {
-      const found = cartItems.find((item) => {
+      const found = (cartItems || []).find((item) => {
+        if (!item || !item.product) return false;
         const product = item.product as unknown as { _id?: string } | string;
         return (typeof product === 'string' ? product : product?._id) === productId;
       });
@@ -296,7 +297,7 @@ export const CatalogScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   const totalCartItems = useMemo(
-    () => cartItems.reduce((acc, item) => acc + item.quantity, 0),
+    () => (cartItems || []).reduce((acc, item) => acc + (item?.quantity || 0), 0),
     [cartItems]
   );
 
@@ -349,8 +350,10 @@ export const CatalogScreen: React.FC<Props> = ({ navigation, route }) => {
           toast.success('Cart updated.');
         }
       } catch (cartError: any) {
+        console.error('[Catalog] incrementProduct error:', cartError);
         haptics.errorNotification();
-        toast.error(cartError || 'Failed to update cart');
+        const errText = typeof cartError === 'string' ? cartError : cartError?.message || JSON.stringify(cartError) || 'Failed to update cart';
+        toast.error(errText, 'Cart Error');
       }
     },
     [dispatch, items, getCartQuantityForProduct, user, triggerAuthPrompt]
@@ -375,7 +378,9 @@ export const CatalogScreen: React.FC<Props> = ({ navigation, route }) => {
           toast.info('Cart quantity decreased');
         }
       } catch (cartError: any) {
-        toast.error(cartError || 'Failed to update cart');
+        console.error('[Catalog] decrementProduct error:', cartError);
+        const errText = typeof cartError === 'string' ? cartError : cartError?.message || JSON.stringify(cartError) || 'Failed to update cart';
+        toast.error(errText, 'Cart Error');
       }
     },
     [dispatch, getCartQuantityForProduct, user, triggerAuthPrompt]
@@ -476,7 +481,13 @@ export const CatalogScreen: React.FC<Props> = ({ navigation, route }) => {
         <View style={styles.topBar}>
           <TouchableOpacity
             style={styles.backBtn}
-            onPress={() => navigation.goBack()}
+            onPress={() => {
+              if (navigation.canGoBack()) {
+                navigation.goBack();
+              } else {
+                navigation.navigate('Home' as any);
+              }
+            }}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Go back to home"
@@ -817,7 +828,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 12,
-    gap: 10
+    gap: 10,
+    paddingTop: 6,
+    paddingRight: 6
   },
   backBtn: {
     width: 38,
@@ -846,7 +859,7 @@ const styles = StyleSheet.create({
   topActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8
+    gap: 10
   },
   iconButton: {
     width: 38,
@@ -861,15 +874,18 @@ const styles = StyleSheet.create({
   },
   iconBadge: {
     position: 'absolute',
-    top: -4,
-    right: -4,
+    top: -3,
+    right: -3,
     backgroundColor: colors.danger,
     borderRadius: radius.pill,
     minWidth: 18,
     height: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 3
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    zIndex: 10
   },
   iconBadgeText: {
     color: colors.white,
@@ -1039,9 +1055,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    zIndex: 99
+    zIndex: 99,
+    alignItems: 'center'
   },
   floatingCartBtn: {
+    width: '100%',
+    maxWidth: 480,
     backgroundColor: colors.navy,
     borderRadius: radius.lg,
     paddingVertical: 13,

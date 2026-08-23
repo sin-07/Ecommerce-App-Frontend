@@ -24,7 +24,7 @@ import { AppButton } from '../components/AppButton';
 import { EmptyState, ErrorView, LoadingView } from '../components/StateViews';
 import { OrderCardSkeleton } from '../components/OrderCardSkeleton';
 import { OrderStatusTimeline } from '../components/OrderStatusTimeline';
-import { api, API_BASE_URL } from '../constants/api';
+import { api, API_BASE_URL, getCleanErrorMessage } from '../constants/api';
 import { colors, radius, shadows } from '../constants/theme';
 import { Order, OrderItem, Product } from '../constants/types';
 import { useTheme } from '../contexts/ThemeContext';
@@ -96,13 +96,12 @@ const paymentStatusTone = (status: string) => {
 const getOrderCardTint = (
   status: string,
   paymentStatus: string,
-  isCancelled: boolean,
-  isDark: boolean
+  isCancelled: boolean
 ) => {
   if (isCancelled) {
     return {
-      bg: isDark ? '#1C1917' : '#F9FAFB',
-      border: isDark ? '#44403C' : '#E5E7EB'
+      bg: '#F9FAFB',
+      border: '#E5E7EB'
     };
   }
 
@@ -112,31 +111,31 @@ const getOrderCardTint = (
   // 1. DELIVERED + PAID -> subtle GREEN
   if (isDelivered && isPaid) {
     return {
-      bg: isDark ? '#062E1A' : '#F0FDF4',
-      border: isDark ? '#14532D' : '#BBF7D0'
+      bg: '#F0FDF4',
+      border: '#BBF7D0'
     };
   }
 
   // 2. DELIVERED + NOT PAID -> subtle ORANGE / AMBER ("Delivered, payment still pending")
   if (isDelivered && !isPaid) {
     return {
-      bg: isDark ? '#3D1E03' : '#FFF8E7',
-      border: isDark ? '#78350F' : '#FDE68A'
+      bg: '#FFF8E7',
+      border: '#FDE68A'
     };
   }
 
   // 3. NOT DELIVERED + NOT PAID -> subtle RED ("In transit / pending, payment pending")
   if (!isDelivered && !isPaid) {
     return {
-      bg: isDark ? '#3B0D0D' : '#FFF5F5',
-      border: isDark ? '#7F1D1D' : '#FECACA'
+      bg: '#FFF5F5',
+      border: '#FECACA'
     };
   }
 
   // 4. OTHER STATES (e.g. Not Delivered + Prepaid / Paid) -> standard clean card
   return {
-    bg: isDark ? '#18181B' : '#FFFFFF',
-    border: isDark ? '#27272A' : '#E5E7EB'
+    bg: '#FFFFFF',
+    border: '#E5E7EB'
   };
 };
 
@@ -173,7 +172,7 @@ const getItemUnit = (item: OrderItem): string => {
 export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { items, loading, error } = useAppSelector((state) => state.orders);
   const { user } = useAppSelector((state) => state.auth);
 
@@ -282,7 +281,7 @@ export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
       toast.show('Payment marked as paid successfully.', 'success', 'Payment Received');
       loadOrders(true);
     } catch (err: any) {
-      const errorMsg = typeof err === 'string' ? err : err?.message || 'Failed to update payment status.';
+      const errorMsg = getCleanErrorMessage(err, 'Failed to update payment status.');
       toast.show(errorMsg, 'error', 'Payment Update Failed');
     } finally {
       setUpdatingId(null);
@@ -316,7 +315,7 @@ export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
       loadOrders(true);
     } catch (err: any) {
       haptics.errorNotification();
-      toast.show(err?.response?.data?.message || 'Failed to cancel order', 'error');
+      toast.show(getCleanErrorMessage(err, 'Failed to cancel order'), 'error');
     } finally {
       setIsCancellingOrder(false);
     }
@@ -355,7 +354,7 @@ export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
       loadOrders(true);
     } catch (err: any) {
       haptics.errorNotification();
-      toast.show(err?.response?.data?.message || 'Failed to cancel item', 'error');
+      toast.show(getCleanErrorMessage(err, 'Failed to cancel item'), 'error');
     } finally {
       setIsCancellingItem(false);
     }
@@ -411,7 +410,17 @@ export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
 
   const header = (
     <View style={styles.header}>
-      <Pressable accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={styles.backButton}>
+      <Pressable
+        accessibilityLabel="Go back"
+        onPress={() => {
+          if (navigation.canGoBack()) {
+            navigation.goBack();
+          } else {
+            navigation.navigate(user?.role === 'admin' ? ('AdminDashboard' as any) : ('Home' as any));
+          }
+        }}
+        style={styles.backButton}
+      >
         <MaterialCommunityIcons name="arrow-left" size={22} color={colors.text} />
       </Pressable>
       <View style={{ flex: 1 }}>
@@ -546,7 +555,7 @@ export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
             const addrState = addr.state || '';
             const addrPincode = addr.pincode || addr.postalCode || '';
 
-            const cardTint = getOrderCardTint(item.status, paymentStatus, isCancelled, isDark);
+            const cardTint = getOrderCardTint(item.status, paymentStatus, isCancelled);
 
             return (
               <View
@@ -1720,15 +1729,19 @@ const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'flex-end'
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16
   },
   modalCard: {
     backgroundColor: colors.card,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
+    borderRadius: radius.xl,
+    width: '100%',
+    maxWidth: 420,
     padding: 20,
     gap: 14,
-    maxHeight: '85%'
+    maxHeight: '85%',
+    ...shadows.modal
   },
   modalHeader: {
     flexDirection: 'row',

@@ -53,7 +53,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
-  const { colors, isDark, themeMode, setThemeMode } = useTheme();
+  const { colors } = useTheme();
   const { isOnline, setHasCachedData } = useNetwork();
   const { user } = useAppSelector((state) => state.auth);
   const { items: cartItems } = useAppSelector((state) => state.cart);
@@ -89,6 +89,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const overlayAnim = useRef(new Animated.Value(0)).current;
   const staggerAnim = useRef(new Animated.Value(0)).current;
   const cartScale = useRef(new Animated.Value(1)).current;
+  const headerEntranceAnim = useRef(new Animated.Value(0)).current;
   const isClosingRef = useRef(false);
 
   const triggerAuthPrompt = useCallback(
@@ -177,15 +178,22 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     }, [dispatch, user])
   );
 
-  // Initial load
+  // Initial load & Header Entrance Animation
   useEffect(() => {
+    Animated.spring(headerEntranceAnim, {
+      toValue: 1,
+      friction: 8,
+      tension: 60,
+      useNativeDriver: true
+    }).start();
+
     fetchStorefrontData();
     if (user) {
       dispatch(fetchCart());
       dispatch(loadWishlist());
       dispatch(fetchUnreadCount());
     }
-  }, [dispatch, user, fetchStorefrontData]);
+  }, [dispatch, user, fetchStorefrontData, headerEntranceAnim]);
 
   const onRefresh = useCallback(async () => {
     if (isRefreshing) return;
@@ -215,20 +223,20 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     Animated.parallel([
       Animated.timing(drawerAnim, {
         toValue: 0,
-        duration: 340,
+        duration: 280,
         easing: Easing.bezier(0.16, 1, 0.3, 1),
         useNativeDriver: true
       }),
       Animated.timing(overlayAnim, {
         toValue: 1,
-        duration: 320,
+        duration: 260,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true
       }),
       Animated.timing(staggerAnim, {
         toValue: 1,
-        duration: 420,
-        delay: 50,
+        duration: 320,
+        delay: 30,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true
       })
@@ -245,19 +253,19 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
       Animated.parallel([
         Animated.timing(drawerAnim, {
           toValue: -DRAWER_WIDTH,
-          duration: 280,
+          duration: 230,
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true
         }),
         Animated.timing(overlayAnim, {
           toValue: 0,
-          duration: 240,
+          duration: 200,
           easing: Easing.in(Easing.quad),
           useNativeDriver: true
         }),
         Animated.timing(staggerAnim, {
           toValue: 0,
-          duration: 200,
+          duration: 160,
           useNativeDriver: true
         })
       ]).start(({ finished }) => {
@@ -320,7 +328,8 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   const getCartQuantityForProduct = useCallback(
     (productId: string) => {
-      const found = cartItems.find((item) => {
+      const found = (cartItems || []).find((item) => {
+        if (!item || !item.product) return false;
         const product = item.product as unknown as { _id?: string } | string;
         return (typeof product === 'string' ? product : product?._id) === productId;
       });
@@ -330,7 +339,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   const totalCartItems = useMemo(
-    () => cartItems.reduce((acc, item) => acc + item.quantity, 0),
+    () => (cartItems || []).reduce((acc, item) => acc + (item?.quantity || 0), 0),
     [cartItems]
   );
 
@@ -393,8 +402,10 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
           toast.success('Cart updated.');
         }
       } catch (cartError: any) {
+        console.error('[Home] incrementProduct error:', cartError);
         haptics.errorNotification();
-        toast.error(cartError || 'Failed to update cart');
+        const errText = typeof cartError === 'string' ? cartError : cartError?.message || JSON.stringify(cartError) || 'Failed to update cart';
+        toast.error(errText, 'Cart Error');
       }
     },
     [dispatch, allKnownProducts, getCartQuantityForProduct, user, triggerAuthPrompt]
@@ -419,7 +430,9 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
           toast.info('Cart quantity decreased');
         }
       } catch (cartError: any) {
-        toast.error(cartError || 'Failed to update cart');
+        console.error('[Home] decrementProduct error:', cartError);
+        const errText = typeof cartError === 'string' ? cartError : cartError?.message || JSON.stringify(cartError) || 'Failed to update cart';
+        toast.error(errText, 'Cart Error');
       }
     },
     [dispatch, getCartQuantityForProduct, user, triggerAuthPrompt]
@@ -486,8 +499,10 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
       dispatch(clearNotifications());
       toast.info('Signed out of trade account.');
       closeDrawer();
+      navigation.reset({ index: 0, routes: [{ name: 'Home' as any }] });
     } catch {
-      toast.error('Sign out failed');
+      closeDrawer();
+      navigation.reset({ index: 0, routes: [{ name: 'Home' as any }] });
     } finally {
       setLoggingOut(false);
     }
@@ -497,23 +512,45 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* STICKY TOP CONTAINER: BRAND HEADER + SEARCH BAR */}
       <View style={styles.stickyTopBar}>
-        {/* 1. BRAND & USER HEADER */}
-        <View style={styles.headerRow}>
+        {/* 1. BRAND & USER HEADER (MODERN & BALANCED HIERARCHY) */}
+        <Animated.View
+          style={[
+            styles.headerRow,
+            {
+              opacity: headerEntranceAnim,
+              transform: [
+                {
+                  translateY: headerEntranceAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-6, 0]
+                  })
+                }
+              ]
+            }
+          ]}
+        >
+          {/* BRAND LOGO CONTAINER */}
           <View style={styles.logoBadge}>
-            <Image source={logoSource} style={styles.logoImage} resizeMode="cover" />
-          </View>
-          <View style={styles.greetingWrap}>
-            <View style={styles.companyRow}>
-              <Text style={styles.companyName}>AP Enterprises</Text>
-              <View style={styles.b2bBadge}>
-                <Text style={styles.b2bBadgeText}>B2B COMMERCE</Text>
-              </View>
-            </View>
-            <Text style={styles.greeting} numberOfLines={1}>
-              {user ? `Hello, ${user.name?.split(' ')[0] || 'Wholesale Buyer'}` : 'B2B Wholesale Supply'}
-            </Text>
+            <Image source={logoSource} style={styles.logoImage} resizeMode="contain" />
           </View>
 
+          {/* BRAND IDENTITY: 2-LINE HIERARCHY */}
+          <View style={styles.brandIdentityWrap}>
+            <Text style={styles.brandPrimaryName} numberOfLines={1}>
+              EggKart
+            </Text>
+            <View style={styles.brandSecondaryRow}>
+              <Text style={styles.brandSecondaryText} numberOfLines={1}>
+                by <Text style={styles.brandSecondaryBold}>AP Enterprises</Text>
+                <Text style={styles.brandDividerDot}> · </Text>
+                <Text style={styles.brandTaglineText}>
+                  {user ? `Hello, ${user.name?.split(' ')[0] || 'Wholesale Buyer'}` : 'B2B Wholesale Supply'}
+                </Text>
+              </Text>
+            </View>
+          </View>
+
+          {/* TOP RIGHT ACTION BUTTONS */}
           <View style={styles.topActionBtns}>
             {user ? (
               <TouchableOpacity
@@ -522,7 +559,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 hitSlop={6}
                 accessibilityLabel="Open notifications"
               >
-                <Ionicons name="notifications-outline" size={21} color={colors.text} />
+                <Ionicons name="notifications-outline" size={19} color={colors.navy} />
                 {unreadCount > 0 && (
                   <View style={styles.iconBadge}>
                     <Text style={styles.iconBadgeText}>{unreadCount}</Text>
@@ -538,7 +575,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 hitSlop={6}
                 accessibilityLabel="Open wishlist"
               >
-                <Ionicons name="heart-outline" size={21} color={colors.text} />
+                <Ionicons name="heart-outline" size={19} color={colors.navy} />
                 {wishlistItems.length > 0 && (
                   <View style={styles.iconBadge}>
                     <Text style={styles.iconBadgeText}>{wishlistItems.length}</Text>
@@ -548,15 +585,15 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             ) : null}
 
             <TouchableOpacity
-              style={styles.iconButton}
+              style={[styles.iconButton, drawerOpen && styles.iconButtonActive]}
               onPress={drawerOpen ? () => closeDrawer() : openDrawer}
               hitSlop={6}
               accessibilityLabel="Open sidebar menu"
             >
-              <MaterialCommunityIcons name={drawerOpen ? 'close' : 'menu'} size={22} color={colors.text} />
+              <MaterialCommunityIcons name={drawerOpen ? 'close' : 'menu'} size={21} color={drawerOpen ? colors.primary : colors.navy} />
             </TouchableOpacity>
           </View>
-        </View>
+        </Animated.View>
 
         {/* 2. STICKY SEARCH BAR */}
         <View style={styles.searchContainer}>
@@ -692,7 +729,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 : 'Top wholesale picks curated for your business'
             }
             badgeLabel="SMART MATCH"
-            badgeTone={{ text: '#7C3AED', bg: isDark ? '#2E1065' : '#F5F3FF', border: isDark ? '#6D28D9' : '#DDD6FE' }}
+            badgeTone={{ text: '#7C3AED', bg: '#F5F3FF', border: '#DDD6FE' }}
             icon="star-shooting-outline"
             items={recommendations.products}
             onViewProduct={(p) => navigation.navigate('ProductDetails', { productId: p._id, product: p })}
@@ -740,10 +777,10 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
               />
             ) : null}
 
-            {/* CHILLED BEVERAGES PREVIEW */}
+            {/* BEVERAGES PREVIEW */}
             {beverageProducts.length > 0 ? (
               <HorizontalProductSection
-                title="Chilled Beverages"
+                title="Beverages"
                 subtitle="Bulk beverage supply for commercial buyers"
                 badgeLabel="FACTORY DIRECT"
                 badgeTone={{ text: '#0284C7', bg: '#E0F2FE', border: '#BAE6FD' }}
@@ -830,7 +867,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
         {/* 8. COMPACT FOOTER */}
         <View style={styles.footerWrap}>
-          <Text style={styles.footerBrand}>AP ENTERPRISES</Text>
+          <Text style={styles.footerBrand}>EGGKART BY AP ENTERPRISES</Text>
           <Text style={styles.footerTagline}>Direct B2B Wholesale Supply • Eggs • Beverages • Supplies</Text>
           <TouchableOpacity onPress={() => setDeveloperNoteVisible(true)} hitSlop={6}>
             <Text style={styles.developerNoteLink}>Developer Specifications</Text>
@@ -909,14 +946,18 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
           >
             <View style={styles.drawerHeader}>
               <View style={styles.drawerLogoWrap}>
-                <Image source={logoSource} style={styles.drawerLogo} resizeMode="cover" />
+                <View style={styles.drawerLogoBadge}>
+                  <Image source={logoSource} style={styles.drawerLogo} resizeMode="contain" />
+                </View>
                 <View style={styles.drawerTitleWrap}>
-                  <Text style={styles.drawerTitle}>AP Enterprises</Text>
-                  <Text style={styles.drawerSub}>B2B Commerce</Text>
+                  <Text style={styles.drawerTitle} numberOfLines={1}>EggKart</Text>
+                  <Text style={styles.drawerSub} numberOfLines={1}>
+                    by <Text style={styles.drawerSubBrand}>AP Enterprises</Text> · B2B Commerce
+                  </Text>
                 </View>
               </View>
-              <TouchableOpacity onPress={() => closeDrawer()} hitSlop={8} style={styles.drawerCloseBtn}>
-                <Ionicons name="close" size={22} color={colors.text} />
+              <TouchableOpacity onPress={() => closeDrawer()} hitSlop={8} style={styles.drawerCloseBtn} accessibilityLabel="Close menu">
+                <Ionicons name="close" size={18} color={colors.navy} />
               </TouchableOpacity>
             </View>
           </Animated.View>
@@ -928,7 +969,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 opacity: staggerAnim.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 0.6, 1] }),
                 transform: [
                   {
-                    translateX: staggerAnim.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] })
+                    translateX: staggerAnim.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] })
                   }
                 ]
               }}
@@ -939,38 +980,49 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                     <Text style={styles.drawerAvatarText}>
                       {(user.name || 'U').charAt(0).toUpperCase()}
                     </Text>
+                    <View style={styles.drawerOnlineDot} />
                   </View>
                   <View style={styles.drawerUserInfo}>
                     <Text style={styles.drawerUserName} numberOfLines={1}>
-                      {user.name}
+                      {user.name || 'Trade Member'}
                     </Text>
                     <Text style={styles.drawerUserEmail} numberOfLines={1}>
                       {user.email}
                     </Text>
-                    <View style={styles.drawerRolePill}>
-                      <Text style={styles.drawerRoleText}>WHOLESALE BUYER</Text>
+                    <View style={[styles.drawerRolePill, user.role === 'admin' && styles.drawerRoleAdmin]}>
+                      <View style={[styles.roleStatusDot, user.role === 'admin' && styles.roleStatusDotAdmin]} />
+                      <Text style={[styles.drawerRoleText, user.role === 'admin' && styles.drawerRoleTextAdmin]}>
+                        {user.role === 'admin' ? 'ADMINISTRATOR' : user.role === 'seller' ? 'VERIFIED SELLER' : 'WHOLESALE BUYER'}
+                      </Text>
                     </View>
                   </View>
                 </View>
               ) : (
                 <View style={styles.drawerGuestCard}>
-                  <View style={styles.drawerGuestIcon}>
-                    <MaterialCommunityIcons name="shield-account" size={24} color={colors.primary} />
+                  <View style={styles.drawerGuestHeaderRow}>
+                    <View style={styles.drawerGuestIcon}>
+                      <MaterialCommunityIcons name="shield-check" size={20} color={colors.primary} />
+                    </View>
+                    <View style={styles.drawerGuestTextWrap}>
+                      <Text style={styles.drawerGuestTitle}>B2B Trade Portal</Text>
+                      <Text style={styles.drawerGuestSub}>Wholesale pricing & bulk delivery</Text>
+                    </View>
                   </View>
-                  <View style={styles.drawerGuestTextWrap}>
-                    <Text style={styles.drawerGuestTitle}>Wholesale Trade Access</Text>
-                    <Text style={styles.drawerGuestSub}>Sign in to place orders, view bulk discounts & reorder.</Text>
-                  </View>
+                  <Text style={styles.drawerGuestDesc}>
+                    Sign in to view volume tier pricing, manage wholesale cart & place bulk orders.
+                  </Text>
                   <View style={styles.drawerGuestActionRow}>
                     <TouchableOpacity
                       style={styles.drawerSignInBtn}
                       onPress={() => closeDrawer(() => navigation.navigate('Login'))}
+                      activeOpacity={0.85}
                     >
                       <Text style={styles.drawerSignInBtnText}>Sign In</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.drawerSignUpBtn}
                       onPress={() => closeDrawer(() => navigation.navigate('Register'))}
+                      activeOpacity={0.85}
                     >
                       <Text style={styles.drawerSignUpBtnText}>Create Account</Text>
                     </TouchableOpacity>
@@ -987,7 +1039,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 opacity: staggerAnim.interpolate({ inputRange: [0, 0.2, 0.7, 1], outputRange: [0, 0, 0.7, 1] }),
                 transform: [
                   {
-                    translateX: staggerAnim.interpolate({ inputRange: [0, 0.2, 1], outputRange: [-16, -16, 0] })
+                    translateX: staggerAnim.interpolate({ inputRange: [0, 0.2, 1], outputRange: [-12, -12, 0] })
                   }
                 ]
               }}
@@ -998,41 +1050,51 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 <TouchableOpacity
                   style={[styles.drawerNavItem, styles.drawerNavItemActive]}
                   onPress={() => closeDrawer()}
+                  activeOpacity={0.75}
                 >
-                  <MaterialCommunityIcons name="home-outline" size={20} color={colors.primary} />
+                  <MaterialCommunityIcons name="home" size={20} color={colors.primary} />
                   <Text style={[styles.drawerNavText, styles.drawerNavTextActive]}>Storefront Home</Text>
+                  <View style={styles.activeDot} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={styles.drawerNavItem}
                   onPress={() => closeDrawer(() => handleNavigateToCatalog())}
+                  activeOpacity={0.75}
                 >
-                  <MaterialCommunityIcons name="storefront-outline" size={20} color={colors.text} />
+                  <MaterialCommunityIcons name="storefront-outline" size={20} color={colors.textSecondary} />
                   <Text style={styles.drawerNavText}>All Wholesale Catalog</Text>
+                  <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={styles.drawerNavItem}
                   onPress={() => closeDrawer(() => handleNavigateToCategory('Eggs'))}
+                  activeOpacity={0.75}
                 >
-                  <MaterialCommunityIcons name="egg-outline" size={20} color={colors.text} />
+                  <MaterialCommunityIcons name="egg-outline" size={20} color={colors.textSecondary} />
                   <Text style={styles.drawerNavText}>Farm Fresh Eggs</Text>
+                  <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={styles.drawerNavItem}
                   onPress={() => closeDrawer(() => handleNavigateToCategory('Beverages'))}
+                  activeOpacity={0.75}
                 >
-                  <MaterialCommunityIcons name="cup-water" size={20} color={colors.text} />
-                  <Text style={styles.drawerNavText}>Chilled Beverages</Text>
+                  <MaterialCommunityIcons name="cup-water" size={20} color={colors.textSecondary} />
+                  <Text style={styles.drawerNavText}>Beverages</Text>
+                  <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={styles.drawerNavItem}
                   onPress={() => closeDrawer(() => handleNavigateToCategory('Existing Products'))}
+                  activeOpacity={0.75}
                 >
-                  <MaterialCommunityIcons name="cube-outline" size={20} color={colors.text} />
+                  <MaterialCommunityIcons name="cube-outline" size={20} color={colors.textSecondary} />
                   <Text style={styles.drawerNavText}>Wholesale Supplies</Text>
+                  <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
                 </TouchableOpacity>
               </View>
             </Animated.View>
@@ -1045,13 +1107,13 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 opacity: staggerAnim.interpolate({ inputRange: [0, 0.4, 0.9, 1], outputRange: [0, 0, 0.8, 1] }),
                 transform: [
                   {
-                    translateX: staggerAnim.interpolate({ inputRange: [0, 0.4, 1], outputRange: [-16, -16, 0] })
+                    translateX: staggerAnim.interpolate({ inputRange: [0, 0.4, 1], outputRange: [-12, -12, 0] })
                   }
                 ]
               }}
             >
               <View style={styles.drawerNavGroup}>
-                <Text style={styles.drawerNavLabel}>TRADE MANAGEMENT</Text>
+                <Text style={styles.drawerNavLabel}>B2B TRADE MANAGEMENT</Text>
 
                 <TouchableOpacity
                   style={styles.drawerNavItem}
@@ -1061,9 +1123,11 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                       else navigation.navigate('Account');
                     })
                   }
+                  activeOpacity={0.75}
                 >
                   <MaterialCommunityIcons name="account-circle-outline" size={20} color={colors.primary} />
                   <Text style={[styles.drawerNavText, { color: colors.primary, fontWeight: '800' }]}>Account & Dashboard</Text>
+                  <Ionicons name="chevron-forward" size={15} color={colors.primary} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1074,13 +1138,16 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                       else navigation.navigate('Notifications');
                     })
                   }
+                  activeOpacity={0.75}
                 >
-                  <Ionicons name="notifications-outline" size={20} color={colors.text} />
+                  <Ionicons name="notifications-outline" size={20} color={colors.textSecondary} />
                   <Text style={styles.drawerNavText}>Notification Center</Text>
-                  {unreadCount > 0 && (
+                  {unreadCount > 0 ? (
                     <View style={styles.drawerBadge}>
                       <Text style={styles.drawerBadgeText}>{unreadCount}</Text>
                     </View>
+                  ) : (
+                    <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
                   )}
                 </TouchableOpacity>
 
@@ -1092,9 +1159,11 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                       else navigation.navigate('Orders');
                     })
                   }
+                  activeOpacity={0.75}
                 >
-                  <MaterialCommunityIcons name="clipboard-text-outline" size={20} color={colors.text} />
+                  <MaterialCommunityIcons name="clipboard-text-outline" size={20} color={colors.textSecondary} />
                   <Text style={styles.drawerNavText}>Commercial Orders</Text>
+                  <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1105,13 +1174,16 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                       else navigation.navigate('Wishlist');
                     })
                   }
+                  activeOpacity={0.75}
                 >
-                  <Ionicons name="heart-outline" size={20} color={colors.text} />
+                  <Ionicons name="heart-outline" size={20} color={colors.textSecondary} />
                   <Text style={styles.drawerNavText}>Wishlist</Text>
-                  {wishlistItems.length > 0 && (
+                  {wishlistItems.length > 0 ? (
                     <View style={styles.drawerBadge}>
                       <Text style={styles.drawerBadgeText}>{wishlistItems.length}</Text>
                     </View>
+                  ) : (
+                    <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
                   )}
                 </TouchableOpacity>
 
@@ -1123,13 +1195,16 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                       else navigation.navigate('Cart');
                     })
                   }
+                  activeOpacity={0.75}
                 >
-                  <Ionicons name="cart-outline" size={20} color={colors.text} />
+                  <Ionicons name="cart-outline" size={20} color={colors.textSecondary} />
                   <Text style={styles.drawerNavText}>Wholesale Cart</Text>
-                  {totalCartItems > 0 && (
+                  {totalCartItems > 0 ? (
                     <View style={styles.drawerBadge}>
                       <Text style={styles.drawerBadgeText}>{totalCartItems}</Text>
                     </View>
+                  ) : (
+                    <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
                   )}
                 </TouchableOpacity>
               </View>
@@ -1143,7 +1218,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                     opacity: staggerAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0, 1] }),
                     transform: [
                       {
-                        translateX: staggerAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [-16, -16, 0] })
+                        translateX: staggerAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [-12, -12, 0] })
                       }
                     ]
                   }}
@@ -1153,9 +1228,11 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                     <TouchableOpacity
                       style={styles.drawerNavItem}
                       onPress={() => closeDrawer(() => navigation.navigate('AdminDashboard'))}
+                      activeOpacity={0.75}
                     >
                       <MaterialCommunityIcons name="view-dashboard-outline" size={20} color={colors.citrus} />
-                      <Text style={[styles.drawerNavText, { color: colors.citrus }]}>Admin Portal</Text>
+                      <Text style={[styles.drawerNavText, { color: colors.citrus, fontWeight: '800' }]}>Admin Portal</Text>
+                      <Ionicons name="chevron-forward" size={15} color={colors.citrus} />
                     </TouchableOpacity>
                   </View>
                 </Animated.View>
@@ -1171,7 +1248,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                     opacity: staggerAnim.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 0, 1] }),
                     transform: [
                       {
-                        translateX: staggerAnim.interpolate({ inputRange: [0, 0.6, 1], outputRange: [-16, -16, 0] })
+                        translateX: staggerAnim.interpolate({ inputRange: [0, 0.6, 1], outputRange: [-12, -12, 0] })
                       }
                     ]
                   }}
@@ -1181,12 +1258,13 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                       style={styles.drawerLogoutBtn}
                       onPress={handleLogout}
                       disabled={loggingOut}
+                      activeOpacity={0.8}
                     >
                       {loggingOut ? (
                         <ActivityIndicator size="small" color={colors.danger} />
                       ) : (
                         <>
-                          <MaterialCommunityIcons name="logout" size={18} color={colors.danger} />
+                          <MaterialCommunityIcons name="logout-variant" size={17} color={colors.danger} />
                           <Text style={styles.drawerLogoutText}>Sign Out of Trade Account</Text>
                         </>
                       )}
@@ -1195,8 +1273,14 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 </Animated.View>
               </>
             ) : (
-              <View style={{ height: 16 }} />
+              <View style={{ height: 12 }} />
             )}
+
+            {/* APP INFO FOOTER */}
+            <View style={styles.drawerBottomBranding}>
+              <Text style={styles.drawerBottomBrandText}>EggKart · AP Enterprises</Text>
+              <Text style={styles.drawerBottomVersionText}>B2B Enterprise Edition</Text>
+            </View>
           </ScrollView>
         </Animated.View>
       )}
@@ -1240,89 +1324,112 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 10
+    marginBottom: 8,
+    paddingTop: 2,
+    paddingRight: 2
   },
   logoBadge: {
     width: 44,
     height: 44,
-    borderRadius: radius.md,
-    backgroundColor: colors.card,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderLight,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
     overflow: 'hidden'
   },
   logoImage: {
-    width: '100%',
-    height: '100%'
+    width: '90%',
+    height: '90%'
   },
-  greetingWrap: {
-    flex: 1
+  brandIdentityWrap: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center',
+    paddingRight: 8
   },
-  companyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6
-  },
-  companyName: {
+  brandPrimaryName: {
     fontSize: 18,
     fontWeight: '900',
     color: colors.navy,
-    letterSpacing: 0.2
+    letterSpacing: -0.3,
+    lineHeight: 22
   },
-  b2bBadge: {
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: '#BBF7D0'
+  brandSecondaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 1
   },
-  b2bBadgeText: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    color: '#15803D',
-    letterSpacing: 0.4
-  },
-  greeting: {
-    fontSize: 12.5,
+  brandSecondaryText: {
+    fontSize: 11.5,
+    fontWeight: '400',
     color: colors.textSecondary,
-    marginTop: 1,
-    fontWeight: '600'
+    letterSpacing: 0.05
+  },
+  brandSecondaryBold: {
+    fontWeight: '800',
+    color: colors.primary
+  },
+  brandDividerDot: {
+    fontSize: 10,
+    color: colors.textMuted
+  },
+  brandTaglineText: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: colors.textMuted
   },
   topActionBtns: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8
+    gap: 6,
+    flexShrink: 0
   },
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
+    width: 38,
+    height: 38,
+    borderRadius: 11,
     backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderLight,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 2,
+    elevation: 1,
     position: 'relative'
+  },
+  iconButtonActive: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE'
   },
   iconBadge: {
     position: 'absolute',
-    top: -4,
-    right: -4,
+    top: -3,
+    right: -3,
     backgroundColor: colors.danger,
     borderRadius: radius.pill,
-    minWidth: 18,
-    height: 18,
+    minWidth: 17,
+    height: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 3
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    zIndex: 10
   },
   iconBadgeText: {
     color: colors.white,
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '900'
   },
   searchContainer: {
@@ -1460,82 +1567,127 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     backgroundColor: colors.card,
+    borderTopRightRadius: 24,
+    borderBottomRightRadius: 24,
     zIndex: 101,
+    borderRightWidth: 1,
+    borderRightColor: colors.borderLight,
     ...shadows.modal
   },
   drawerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border
+    borderBottomColor: colors.borderLight
   },
   drawerLogoWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10
+    gap: 10,
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 6
+  },
+  drawerLogoBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+    overflow: 'hidden'
   },
   drawerLogo: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.sm
+    width: '88%',
+    height: '88%'
   },
   drawerTitleWrap: {
+    flex: 1,
+    minWidth: 0,
     gap: 1
   },
   drawerTitle: {
-    fontSize: 15.5,
+    fontSize: 16.5,
     fontWeight: '900',
-    color: colors.navy
+    color: colors.navy,
+    letterSpacing: -0.2
   },
   drawerSub: {
     fontSize: 11,
     color: colors.textSecondary
+  },
+  drawerSubBrand: {
+    color: colors.primary,
+    fontWeight: '700'
   },
   drawerCloseBtn: {
     width: 32,
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.pill,
-    backgroundColor: colors.bg
+    borderRadius: 16,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.borderLight
   },
   drawerScroll: {
     flex: 1,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingTop: 12
   },
   drawerUserCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 12,
+    padding: 13,
     backgroundColor: colors.bg,
-    borderRadius: radius.md,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.border
+    borderColor: colors.borderLight,
+    ...shadows.sm
   },
   drawerAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.pill,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.primary,
     alignItems: 'center',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    position: 'relative'
   },
   drawerAvatarText: {
     color: colors.white,
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '900'
+  },
+  drawerOnlineDot: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: colors.success,
+    borderWidth: 2,
+    borderColor: '#FFFFFF'
   },
   drawerUserInfo: {
     flex: 1,
+    minWidth: 0,
     gap: 2
   },
   drawerUserName: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '800',
     color: colors.navy
   },
@@ -1544,37 +1696,66 @@ const styles = StyleSheet.create({
     color: colors.textSecondary
   },
   drawerRolePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 6,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: radius.pill,
-    marginTop: 2
+    marginTop: 3,
+    gap: 4
+  },
+  drawerRoleAdmin: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A'
+  },
+  roleStatusDot: {
+    width: 4.5,
+    height: 4.5,
+    borderRadius: 2.5,
+    backgroundColor: '#059669'
+  },
+  roleStatusDotAdmin: {
+    backgroundColor: '#D97706'
   },
   drawerRoleText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: colors.primary,
-    letterSpacing: 0.3
+    fontSize: 8.5,
+    fontWeight: '900',
+    color: '#047857',
+    letterSpacing: 0.4
+  },
+  drawerRoleTextAdmin: {
+    color: '#B45309'
   },
   drawerGuestCard: {
     padding: 14,
     backgroundColor: colors.bg,
-    borderRadius: radius.md,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderLight,
+    gap: 8,
+    ...shadows.sm
+  },
+  drawerGuestHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10
   },
   drawerGuestIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.md,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center'
   },
   drawerGuestTextWrap: {
-    gap: 2
+    flex: 1,
+    minWidth: 0,
+    gap: 1
   },
   drawerGuestTitle: {
     fontSize: 13.5,
@@ -1583,21 +1764,31 @@ const styles = StyleSheet.create({
   },
   drawerGuestSub: {
     fontSize: 11,
-    lineHeight: 15,
     color: colors.textSecondary
+  },
+  drawerGuestDesc: {
+    fontSize: 11,
+    lineHeight: 15,
+    color: colors.textSecondary,
+    marginTop: 2
   },
   drawerGuestActionRow: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 2
+    marginTop: 6
   },
   drawerSignInBtn: {
     flex: 1,
     backgroundColor: colors.primary,
-    paddingVertical: 8,
-    borderRadius: radius.sm,
+    paddingVertical: 9,
+    borderRadius: 10,
     alignItems: 'center',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 2
   },
   drawerSignInBtnText: {
     color: colors.white,
@@ -1607,68 +1798,77 @@ const styles = StyleSheet.create({
   drawerSignUpBtn: {
     flex: 1,
     backgroundColor: colors.card,
-    paddingVertical: 8,
-    borderRadius: radius.sm,
+    paddingVertical: 9,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: colors.border
   },
   drawerSignUpBtnText: {
-    color: colors.primary,
+    color: colors.navy,
     fontSize: 12,
     fontWeight: '700'
   },
   drawerDivider: {
     height: 1,
-    backgroundColor: colors.border,
-    marginVertical: 14
+    backgroundColor: colors.borderLight,
+    marginVertical: 12
   },
   drawerNavGroup: {
-    gap: 4
+    gap: 3
   },
   drawerNavLabel: {
     fontSize: 10,
     fontWeight: '800',
     color: colors.textMuted,
     letterSpacing: 0.8,
-    marginBottom: 6,
+    marginBottom: 5,
     paddingLeft: 4
   },
   drawerNavItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: radius.md
+    gap: 10,
+    paddingVertical: 9.5,
+    paddingHorizontal: 10,
+    borderRadius: 10
   },
   drawerNavItemActive: {
     backgroundColor: colors.primaryLight
   },
   drawerNavText: {
     flex: 1,
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: colors.text
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textSecondary
   },
   drawerNavTextActive: {
     color: colors.primary,
     fontWeight: '800'
   },
+  activeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.primary
+  },
   drawerBadge: {
     backgroundColor: colors.danger,
     paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: radius.pill
+    paddingVertical: 1.5,
+    borderRadius: radius.pill,
+    minWidth: 18,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   drawerBadgeText: {
     color: colors.white,
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '900'
   },
   drawerFooterGroup: {
-    paddingBottom: 24
+    paddingBottom: 8
   },
   drawerLogoutBtn: {
     flexDirection: 'row',
@@ -1676,31 +1876,30 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingVertical: 11,
-    backgroundColor: colors.dangerSurface,
-    borderRadius: radius.md,
+    backgroundColor: '#FEF2F2',
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: colors.dangerBorder
+    borderColor: '#FEE2E2'
   },
   drawerLogoutText: {
     fontSize: 12.5,
     fontWeight: '800',
     color: colors.danger
   },
-  drawerLoginCtaBtn: {
-    flexDirection: 'row',
+  drawerBottomBranding: {
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 11,
-    backgroundColor: colors.primaryLight,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: '#BFDBFE'
+    paddingVertical: 14,
+    gap: 2
   },
-  drawerLoginCtaText: {
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: colors.primary
+  drawerBottomBrandText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textMuted
+  },
+  drawerBottomVersionText: {
+    fontSize: 9.5,
+    fontWeight: '500',
+    color: colors.textMuted
   },
   buyAgainSection: {
     marginVertical: 14,

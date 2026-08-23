@@ -1,15 +1,17 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
-import { colors, radius, shadows } from '../constants/theme';
+import { radius, shadows } from '../constants/theme';
+import { useTheme } from '../contexts/ThemeContext';
 
 export const AdminDashboardSkeleton: React.FC = React.memo(() => {
+  const { colors } = useTheme();
   const opacity = useRef(new Animated.Value(0.4)).current;
 
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(opacity, { toValue: 0.85, duration: 700, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.4, duration: 700, useNativeDriver: true })
+        Animated.timing(opacity, { toValue: 0.85, duration: 650, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.4, duration: 650, useNativeDriver: true })
       ])
     );
 
@@ -17,52 +19,59 @@ export const AdminDashboardSkeleton: React.FC = React.memo(() => {
     return () => loop.stop();
   }, [opacity]);
 
+  const shimmerColor = '#E2E8F0';
+  const shimmerLight = '#F1F5F9';
+
   return (
     <Animated.View style={[styles.container, { opacity }]}>
-      {/* SECTION TITLE PLACEHOLDER */}
-      <View style={styles.sectionHeader}>
-        <View style={styles.titleLine} />
-        <View style={styles.subtitleLine} />
+      {/* WELCOME SECTION SKELETON */}
+      <View style={[styles.welcomeCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.welcomeLine1, { backgroundColor: shimmerColor }]} />
+        <View style={[styles.welcomeLine2, { backgroundColor: shimmerLight }]} />
+        <View style={styles.welcomePillRow}>
+          <View style={[styles.pillShimmer, { backgroundColor: shimmerLight }]} />
+          <View style={[styles.pillShimmer, { backgroundColor: shimmerLight }]} />
+        </View>
       </View>
 
-      {/* METRICS 2x2 GRID PLACEHOLDER */}
+      {/* 8 KPI METRIC CARDS SKELETON */}
       <View style={styles.statsGrid}>
-        {[1, 2, 3, 4].map((i) => (
-          <View key={i} style={styles.statCard}>
-            <View style={styles.statIcon} />
-            <View style={styles.statValue} />
-            <View style={styles.statLabel} />
+        {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+          <View key={i} style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.statTop}>
+              <View style={[styles.statIcon, { backgroundColor: shimmerColor }]} />
+              <View style={[styles.statBadge, { backgroundColor: shimmerLight }]} />
+            </View>
+            <View style={[styles.statValue, { backgroundColor: shimmerColor }]} />
+            <View style={[styles.statLabel, { backgroundColor: shimmerLight }]} />
           </View>
         ))}
       </View>
 
-      {/* QUICK ACTIONS ROW PLACEHOLDER */}
-      <View style={styles.quickActions}>
-        <View style={styles.actionBtn} />
-        <View style={styles.actionBtn} />
+      {/* QUICK ACTIONS SKELETON */}
+      <View style={styles.quickActionsRow}>
+        {[1, 2, 3, 4].map((i) => (
+          <View key={i} style={[styles.actionBtnShimmer, { backgroundColor: shimmerLight, borderColor: colors.border }]} />
+        ))}
       </View>
 
-      {/* RECENT ORDERS HEADER */}
-      <View style={styles.sectionHeader}>
-        <View style={styles.titleLine} />
-        <View style={styles.subtitleLine} />
+      {/* ANALYTICS CHART SKELETON */}
+      <View style={[styles.chartCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.chartTitle, { backgroundColor: shimmerColor }]} />
+        <View style={[styles.chartBox, { backgroundColor: shimmerLight }]} />
       </View>
 
-      {/* RECENT ORDERS PLACEHOLDERS */}
-      <View style={styles.orderList}>
-        {[1, 2].map((i) => (
-          <View key={i} style={styles.orderCard}>
-            <View style={styles.orderTopRow}>
-              <View style={styles.orderIdLine} />
-              <View style={styles.orderBadge} />
+      {/* RECENT ORDERS SKELETON */}
+      <View style={[styles.recentOrdersSection, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.chartTitle, { backgroundColor: shimmerColor }]} />
+        {[1, 2, 3].map((i) => (
+          <View key={i} style={[styles.orderRowShimmer, { borderBottomColor: colors.border }]}>
+            <View style={[styles.orderThumb, { backgroundColor: shimmerColor }]} />
+            <View style={styles.orderCopy}>
+              <View style={[styles.orderTextLg, { backgroundColor: shimmerColor }]} />
+              <View style={[styles.orderTextSm, { backgroundColor: shimmerLight }]} />
             </View>
-            <View style={styles.orderDetailRow}>
-              <View style={styles.orderThumb} />
-              <View style={styles.orderCopy}>
-                <View style={styles.orderTextLg} />
-                <View style={styles.orderTextSm} />
-              </View>
-            </View>
+            <View style={[styles.orderBadge, { backgroundColor: shimmerColor }]} />
           </View>
         ))}
       </View>
@@ -77,121 +86,138 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 40,
-    gap: 18
+    gap: 16
   },
-  sectionHeader: {
-    gap: 6
+  welcomeCard: {
+    padding: 16,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    gap: 8,
+    ...shadows.card
   },
-  titleLine: {
-    width: 180,
-    height: 18,
-    borderRadius: radius.xs,
-    backgroundColor: '#E2E8F0'
+  welcomeLine1: {
+    width: 200,
+    height: 20,
+    borderRadius: radius.xs
   },
-  subtitleLine: {
-    width: 240,
-    height: 12,
-    borderRadius: radius.xs,
-    backgroundColor: '#F1F5F9'
+  welcomeLine2: {
+    width: 260,
+    height: 14,
+    borderRadius: radius.xs
+  },
+  welcomePillRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4
+  },
+  pillShimmer: {
+    width: 100,
+    height: 24,
+    borderRadius: radius.pill
   },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    gap: 12
+    gap: 10
   },
   statCard: {
     width: '48%',
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 10,
-    ...shadows.card
-  },
-  statIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.md,
-    backgroundColor: '#E2E8F0'
-  },
-  statValue: {
-    width: 90,
-    height: 22,
-    borderRadius: radius.xs,
-    backgroundColor: '#CBD5E1'
-  },
-  statLabel: {
-    width: 110,
-    height: 12,
-    borderRadius: radius.xs,
-    backgroundColor: '#E2E8F0'
-  },
-  quickActions: {
-    flexDirection: 'row',
-    gap: 12
-  },
-  actionBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: radius.md,
-    backgroundColor: '#E2E8F0'
-  },
-  orderList: {
-    gap: 12
-  },
-  orderCard: {
-    backgroundColor: colors.card,
     borderRadius: radius.lg,
     padding: 14,
     borderWidth: 1,
-    borderColor: colors.border,
-    gap: 10,
+    gap: 8,
     ...shadows.card
   },
-  orderTopRow: {
+  statTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center'
   },
-  orderIdLine: {
-    width: 110,
-    height: 14,
-    borderRadius: radius.xs,
-    backgroundColor: '#E2E8F0'
+  statIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm
   },
-  orderBadge: {
-    width: 70,
+  statBadge: {
+    width: 45,
+    height: 18,
+    borderRadius: radius.pill
+  },
+  statValue: {
+    width: '70%',
     height: 20,
-    borderRadius: radius.pill,
-    backgroundColor: '#E2E8F0'
+    borderRadius: radius.xs,
+    marginTop: 2
   },
-  orderDetailRow: {
+  statLabel: {
+    width: '90%',
+    height: 12,
+    borderRadius: radius.xs
+  },
+  quickActionsRow: {
+    flexDirection: 'row',
+    gap: 8
+  },
+  actionBtnShimmer: {
+    flex: 1,
+    height: 64,
+    borderRadius: radius.md,
+    borderWidth: 1
+  },
+  chartCard: {
+    padding: 16,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    gap: 12,
+    ...shadows.card
+  },
+  chartTitle: {
+    width: 160,
+    height: 16,
+    borderRadius: radius.xs
+  },
+  chartBox: {
+    width: '100%',
+    height: 120,
+    borderRadius: radius.md
+  },
+  recentOrdersSection: {
+    padding: 16,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    gap: 12,
+    ...shadows.card
+  },
+  orderRowShimmer: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
     gap: 10
   },
   orderThumb: {
     width: 36,
     height: 36,
-    borderRadius: radius.sm,
-    backgroundColor: '#CBD5E1'
+    borderRadius: radius.sm
   },
   orderCopy: {
     flex: 1,
-    gap: 5
+    gap: 6
   },
   orderTextLg: {
     width: '75%',
     height: 12,
-    borderRadius: radius.xs,
-    backgroundColor: '#E2E8F0'
+    borderRadius: radius.xs
   },
   orderTextSm: {
     width: '45%',
     height: 10,
-    borderRadius: radius.xs,
-    backgroundColor: '#F1F5F9'
+    borderRadius: radius.xs
+  },
+  orderBadge: {
+    width: 60,
+    height: 22,
+    borderRadius: radius.pill
   }
 });

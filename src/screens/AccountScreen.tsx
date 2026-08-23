@@ -20,7 +20,7 @@ import { MaterialCommunityIcons, Ionicons, Feather } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState, ErrorView } from '../components/StateViews';
 import { AppButton } from '../components/AppButton';
-import { api } from '../constants/api';
+import { api, getCleanErrorMessage } from '../constants/api';
 import { colors, radius, shadows } from '../constants/theme';
 import { CustomerStats, SavedAddress } from '../constants/types';
 import { useTheme } from '../contexts/ThemeContext';
@@ -36,7 +36,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Account'>;
 export const AccountScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { user } = useAppSelector((state) => state.auth);
 
   const [stats, setStats] = useState<CustomerStats | null>(null);
@@ -201,7 +201,7 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
       setAddressModalVisible(false);
     } catch (err: any) {
       haptics.errorNotification();
-      toast.error(err?.response?.data?.message || 'Failed to save address');
+      toast.error(getCleanErrorMessage(err, 'Failed to save address'));
     } finally {
       setSavingAddress(false);
     }
@@ -224,7 +224,7 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
             toast.info('Address removed');
           } catch (err: any) {
             haptics.errorNotification();
-            toast.error(err?.response?.data?.message || 'Failed to delete address');
+            toast.error(getCleanErrorMessage(err, 'Failed to delete address'));
           }
         }
       }
@@ -242,7 +242,7 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
       toast.success('Default delivery address updated');
     } catch (err: any) {
       haptics.errorNotification();
-      toast.error(err?.response?.data?.message || 'Failed to update default address');
+      toast.error(getCleanErrorMessage(err, 'Failed to update default address'));
     }
   };
 
@@ -257,9 +257,9 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
           try {
             await dispatch(logout()).unwrap();
             toast.info('Signed out successfully');
-            navigation.navigate('Home');
+            navigation.reset({ index: 0, routes: [{ name: 'Home' as any }] });
           } catch {
-            toast.error('Failed to sign out');
+            navigation.reset({ index: 0, routes: [{ name: 'Home' as any }] });
           } finally {
             setLoggingOut(false);
           }
@@ -272,7 +272,17 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* HEADER BAR */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} hitSlop={8}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => {
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('Home' as any);
+            }
+          }}
+          hitSlop={8}
+        >
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Account & Dashboard</Text>
@@ -1180,15 +1190,19 @@ const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'flex-end'
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16
   },
   modalCard: {
     backgroundColor: colors.card,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    maxHeight: '90%',
+    borderRadius: radius.xl,
+    width: '100%',
+    maxWidth: 440,
+    maxHeight: '88%',
     padding: 20,
-    gap: 14
+    gap: 14,
+    ...shadows.modal
   },
   modalHeader: {
     flexDirection: 'row',

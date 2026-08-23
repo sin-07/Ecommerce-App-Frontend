@@ -30,7 +30,7 @@ const CATEGORY_ITEMS: QuickCategoryItem[] = [
   {
     id: 'beverages',
     category: 'Beverages',
-    title: 'CHILLED BEVERAGES',
+    title: 'BEVERAGES',
     subtitle: 'Bulk beverage supply for commercial buyers',
     buttonLabel: 'View Beverages',
     icon: 'cup-water',

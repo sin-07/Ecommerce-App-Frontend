@@ -52,7 +52,7 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
   const { productId, product } = route.params;
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { user } = useAppSelector((state) => state.auth);
   const { selected, items: allProducts, loading, error } = useAppSelector((state) => state.products);
   const { items: cartItems } = useAppSelector((state) => state.cart);
@@ -112,7 +112,8 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
   }, [isRefreshing, dispatch, productId, fetchFrequentlyBought]);
 
   const inCart =
-    cartItems.find((item) => {
+    (cartItems || []).find((item) => {
+      if (!item || !item.product) return false;
       const productInCart = item.product as unknown as { _id?: string } | string;
       const id = typeof productInCart === 'string' ? productInCart : productInCart?._id;
       return id === productId;
@@ -266,7 +267,7 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
 
     if (quantity > resolved.stock) {
       haptics.errorNotification();
-      toast.error(`Only ${resolved.stock} ${unitName}(s) available in warehouse.`);
+      toast.error('Requested quantity exceeds available stock.');
       return;
     }
 
@@ -280,8 +281,10 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
         toast.success('Cart updated.');
       }
     } catch (cartError: any) {
+      console.error('[ProductDetails] addOrUpdateCart error:', cartError);
       haptics.errorNotification();
-      toast.error(cartError || 'Failed to update cart');
+      const errText = typeof cartError === 'string' ? cartError : cartError?.message || JSON.stringify(cartError) || 'Failed to update cart';
+      toast.error(errText, 'Cart Error');
     }
   };
 
@@ -305,8 +308,10 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
       haptics.successNotification();
       toast.success(`Added bundle: ${resolved.name} + ${bundleProduct.name} to cart!`);
     } catch (err: any) {
+      console.error('[ProductDetails] addBundle error:', err);
       haptics.errorNotification();
-      toast.error(err || 'Failed to add bundle to cart');
+      const errText = typeof err === 'string' ? err : err?.message || JSON.stringify(err) || 'Failed to add bundle to cart';
+      toast.error(errText, 'Bundle Error');
     } finally {
       setAddingBundle(false);
     }
@@ -336,8 +341,10 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
       await dispatch(addCartItem({ productId: resolved._id, quantity })).unwrap();
       navigation.navigate('Cart');
     } catch (cartError: any) {
+      console.error('[ProductDetails] buyNow error:', cartError);
       haptics.errorNotification();
-      toast.error(cartError || 'Failed to proceed to checkout');
+      const errText = typeof cartError === 'string' ? cartError : cartError?.message || JSON.stringify(cartError) || 'Failed to proceed to checkout';
+      toast.error(errText, 'Checkout Error');
     }
   };
 
@@ -430,7 +437,7 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
                 : isOutOfStock
                 ? 'Out of Stock'
                 : isLowStock
-                ? `Low Stock (${resolved.stock})`
+                ? 'Low Stock'
                 : 'In Stock & Ready'}
             </Text>
           </View>

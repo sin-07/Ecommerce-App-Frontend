@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
-import { api, API_BASE_URL } from '../../constants/api';
+import { api, getCleanErrorMessage } from '../../constants/api';
 import { Product, User } from '../../constants/types';
 
 export type PendingCommerceAction = {
@@ -77,10 +77,8 @@ export const login = createAsyncThunk(
       await AsyncStorage.setItem('auth_session', JSON.stringify(session));
       return session;
     } catch (error: any) {
-      if (!error?.response) {
-        return rejectWithValue(`Cannot reach backend at ${API_BASE_URL}. Use your PC LAN IP in EXPO_PUBLIC_API_URL.`);
-      }
-      return rejectWithValue(error?.response?.data?.message || 'Invalid email or password. Please try again.');
+      const cleanMessage = getCleanErrorMessage(error, 'Invalid email or password. Please verify your credentials.');
+      return rejectWithValue(cleanMessage);
     }
   }
 );
@@ -106,14 +104,12 @@ export const register = createAsyncThunk(
       await AsyncStorage.setItem('auth_session', JSON.stringify(session));
       return session;
     } catch (error: any) {
-      if (!error?.response) {
-        return rejectWithValue(`Cannot reach backend at ${API_BASE_URL}. Check the device network and EXPO_PUBLIC_API_URL.`);
-      }
-      const status = error.response.status;
-      const message = error.response.data?.message;
+      const status = error?.response?.status;
+      const message = error?.response?.data?.message;
       if (status === 409) return rejectWithValue('Email already registered. Please sign in instead.');
       if (status === 400 && message?.toLowerCase().includes('otp')) return rejectWithValue('The verification code is incorrect or expired.');
-      return rejectWithValue(message || 'Unable to create your account. Please try again.');
+      const cleanMessage = getCleanErrorMessage(error, 'Unable to create your account. Please try again.');
+      return rejectWithValue(cleanMessage);
     }
   }
 );
@@ -125,8 +121,8 @@ export const verifyOtp = createAsyncThunk(
       await api.post('/auth/verify-otp', payload);
       return true;
     } catch (error: any) {
-      if (!error?.response) return rejectWithValue('Unable to connect to the server. Please try again.');
-      return rejectWithValue(error.response.data?.message || 'The verification code is incorrect.');
+      const cleanMessage = getCleanErrorMessage(error, 'The verification code is incorrect.');
+      return rejectWithValue(cleanMessage);
     }
   }
 );
@@ -157,6 +153,9 @@ const authSlice = createSlice({
     },
     clearPendingAction: (state) => {
       state.pendingAction = null;
+    },
+    clearAuthError: (state) => {
+      state.error = null;
     }
   },
   extraReducers: (builder) => {
@@ -177,6 +176,7 @@ const authSlice = createSlice({
         state.loading = false;
         state.user = action.payload.user;
         state.token = action.payload.token;
+        state.error = null;
       })
       .addCase(login.rejected, (state, action) => {
         state.loading = false;
@@ -190,6 +190,7 @@ const authSlice = createSlice({
         state.loading = false;
         state.user = action.payload.user;
         state.token = action.payload.token;
+        state.error = null;
       })
       .addCase(register.rejected, (state, action) => {
         state.loading = false;
@@ -198,10 +199,11 @@ const authSlice = createSlice({
       .addCase(logout.fulfilled, (state) => {
         state.user = null;
         state.token = null;
+        state.error = null;
         state.pendingAction = null;
       });
   }
 });
 
-export const { setPendingAction, clearPendingAction } = authSlice.actions;
+export const { setPendingAction, clearPendingAction, clearAuthError } = authSlice.actions;
 export default authSlice.reducer;

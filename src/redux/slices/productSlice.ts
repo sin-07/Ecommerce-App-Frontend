@@ -1,5 +1,5 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import { api } from '../../constants/api';
+import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { api, getCleanErrorMessage } from '../../constants/api';
 import { Product } from '../../constants/types';
 
 export interface CategoryInfo {
@@ -49,7 +49,9 @@ export const fetchProducts = createAsyncThunk(
       const res = await api.get('/products', { params });
       return res.data;
     } catch (error: any) {
-      return rejectWithValue(error?.response?.data?.message || 'Failed to fetch products');
+      const cleanMsg = getCleanErrorMessage(error, 'Failed to fetch products');
+      if (__DEV__) console.error('[ProductThunk] fetchProducts failed:', error?.message || cleanMsg);
+      return rejectWithValue(cleanMsg);
     }
   }
 );
@@ -61,7 +63,9 @@ export const fetchCategories = createAsyncThunk(
       const res = await api.get('/products/categories');
       return res.data.data as CategoryInfo[];
     } catch (error: any) {
-      return rejectWithValue(error?.response?.data?.message || 'Failed to fetch categories');
+      const cleanMsg = getCleanErrorMessage(error, 'Failed to fetch categories');
+      if (__DEV__) console.error('[ProductThunk] fetchCategories failed:', error?.message || cleanMsg);
+      return rejectWithValue(cleanMsg);
     }
   }
 );
@@ -73,7 +77,9 @@ export const fetchProductById = createAsyncThunk(
       const res = await api.get(`/products/${id}`);
       return res.data.data as Product;
     } catch (error: any) {
-      return rejectWithValue(error?.response?.data?.message || 'Failed to fetch product');
+      const cleanMsg = getCleanErrorMessage(error, 'Failed to fetch product');
+      if (__DEV__) console.error('[ProductThunk] fetchProductById failed:', error?.message || cleanMsg);
+      return rejectWithValue(cleanMsg);
     }
   }
 );
@@ -85,7 +91,9 @@ export const fetchSellerProducts = createAsyncThunk(
       const res = await api.get('/products/seller/me');
       return res.data.data as Product[];
     } catch (error: any) {
-      return rejectWithValue(error?.response?.data?.message || 'Failed to fetch seller products');
+      const cleanMsg = getCleanErrorMessage(error, 'Failed to fetch seller products');
+      if (__DEV__) console.error('[ProductThunk] fetchSellerProducts failed:', error?.message || cleanMsg);
+      return rejectWithValue(cleanMsg);
     }
   }
 );

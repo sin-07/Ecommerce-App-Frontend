@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import {
   Animated,
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -19,29 +20,64 @@ type Props = {
 };
 
 export const DeveloperNoteModal: React.FC<Props> = ({ visible, onClose }) => {
-  const scaleAnim = useRef(new Animated.Value(0.92)).current;
+  const scaleAnim = useRef(new Animated.Value(0.35)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (visible) {
+      scaleAnim.setValue(0.35);
+      opacityAnim.setValue(0);
       Animated.parallel([
         Animated.spring(scaleAnim, {
           toValue: 1,
-          friction: 7,
-          tension: 50,
+          friction: 4.8,
+          tension: 90,
           useNativeDriver: true
         }),
         Animated.timing(opacityAnim, {
           toValue: 1,
-          duration: 200,
+          duration: 160,
           useNativeDriver: true
         })
       ]).start();
-    } else {
-      scaleAnim.setValue(0.92);
-      opacityAnim.setValue(0);
     }
   }, [visible, scaleAnim, opacityAnim]);
+
+  const handleClose = () => {
+    Animated.sequence([
+      Animated.timing(scaleAnim, {
+        toValue: 1.06,
+        duration: 70,
+        useNativeDriver: true
+      }),
+      Animated.parallel([
+        Animated.timing(scaleAnim, {
+          toValue: 0.3,
+          duration: 160,
+          useNativeDriver: true
+        }),
+        Animated.timing(opacityAnim, {
+          toValue: 0,
+          duration: 150,
+          useNativeDriver: true
+        })
+      ])
+    ]).start(() => onClose());
+  };
+
+  const handleOpenDeveloperProfile = async () => {
+    const url = 'https://knowme.love';
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        await Linking.openURL(url);
+      }
+    } catch {
+      Linking.openURL('https://knowme.love').catch(() => {});
+    }
+  };
 
   const insets = useSafeAreaInsets();
 
@@ -52,7 +88,7 @@ export const DeveloperNoteModal: React.FC<Props> = ({ visible, onClose }) => {
       visible={visible}
       transparent
       animationType="none"
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
       statusBarTranslucent
     >
       <View
@@ -64,7 +100,7 @@ export const DeveloperNoteModal: React.FC<Props> = ({ visible, onClose }) => {
           }
         ]}
       >
-        <Pressable style={styles.backdropPress} onPress={onClose} />
+        <Pressable style={styles.backdropPress} onPress={handleClose} />
 
         <Animated.View
           style={[
@@ -111,8 +147,14 @@ export const DeveloperNoteModal: React.FC<Props> = ({ visible, onClose }) => {
               </Text>
             </View>
 
-            {/* SIGNATURE BLOCK */}
-            <View style={styles.signatureCard}>
+            {/* SIGNATURE BLOCK / DEVELOPER PROFILE LINK */}
+            <TouchableOpacity
+              style={styles.signatureCard}
+              onPress={handleOpenDeveloperProfile}
+              activeOpacity={0.8}
+              accessibilityRole="link"
+              accessibilityLabel="Open Aniket Singh developer profile at knowme.love"
+            >
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>AS</Text>
               </View>
@@ -122,8 +164,16 @@ export const DeveloperNoteModal: React.FC<Props> = ({ visible, onClose }) => {
                   <MaterialCommunityIcons name="check-decagram" size={15} color={colors.primary} />
                 </View>
                 <Text style={styles.developerTitle}>Senior App Developer</Text>
+                <View style={styles.urlRow}>
+                  <MaterialCommunityIcons name="web" size={12} color={colors.primary} />
+                  <Text style={styles.profileUrlText}>knowme.love</Text>
+                </View>
               </View>
-            </View>
+              <View style={styles.openBadge}>
+                <Text style={styles.openBadgeText}>Profile</Text>
+                <MaterialCommunityIcons name="open-in-new" size={13} color={colors.primary} />
+              </View>
+            </TouchableOpacity>
           </ScrollView>
 
           {/* ACTION BUTTON */}
@@ -280,10 +330,37 @@ const styles = StyleSheet.create({
     fontWeight: '900'
   },
   developerTitle: {
-    color: colors.primary,
+    color: colors.textSecondary,
     fontSize: 12,
-    fontWeight: '700',
-    marginTop: 2
+    fontWeight: '600',
+    marginTop: 1
+  },
+  urlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 3
+  },
+  profileUrlText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: colors.primary
+  },
+  openBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DBEAFE',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: '#BFDBFE'
+  },
+  openBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: colors.primary
   },
   primaryBtn: {
     minHeight: 46,

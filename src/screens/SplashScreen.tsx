@@ -30,11 +30,11 @@ export const SplashScreen: React.FC = () => {
         <View style={styles.logoCircle}>
           <Image source={logoSource} style={styles.logoImage} resizeMode="contain" />
         </View>
-        <Text style={styles.title}>AP Enterprises</Text>
+        <Text style={styles.title}>EggKart by AP Enterprises</Text>
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>PREMIUM B2B BEVERAGE SUPPLY</Text>
+          <Text style={styles.badgeText}>FARM FRESH EGGS & BEVERAGES WHOLESALE</Text>
         </View>
-        <Text style={styles.subtitle}>Direct Wholesale Beverage Procurement</Text>
+        <Text style={styles.subtitle}>Direct Commercial B2B Supply & Distribution</Text>
       </Animated.View>
     </View>
   );

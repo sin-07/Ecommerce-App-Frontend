@@ -19,7 +19,7 @@ import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState, ErrorView } from '../components/StateViews';
 import { AppButton } from '../components/AppButton';
-import { API_BASE_URL, api } from '../constants/api';
+import { API_BASE_URL, api, getCleanErrorMessage } from '../constants/api';
 import { colors, radius, shadows } from '../constants/theme';
 import { Product } from '../constants/types';
 import { useTheme } from '../contexts/ThemeContext';
@@ -56,7 +56,7 @@ const FadeCard: React.FC<{ index: number; children: React.ReactNode }> = ({ inde
 
 export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const [items, setItems] = useState<Product[]>([]);
   const [pagination, setPagination] = useState<Pagination>({ total: 0, page: 1, limit: 12, totalPages: 1 });
   const [search, setSearch] = useState('');
@@ -68,6 +68,52 @@ export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  const deleteScale = useRef(new Animated.Value(0.35)).current;
+  const deleteOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (deleteTarget) {
+      deleteScale.setValue(0.35);
+      deleteOpacity.setValue(0);
+      Animated.parallel([
+        Animated.spring(deleteScale, {
+          toValue: 1,
+          friction: 4.8,
+          tension: 90,
+          useNativeDriver: true
+        }),
+        Animated.timing(deleteOpacity, {
+          toValue: 1,
+          duration: 160,
+          useNativeDriver: true
+        })
+      ]).start();
+    }
+  }, [deleteTarget, deleteScale, deleteOpacity]);
+
+  const closeDeleteModal = () => {
+    if (deleting) return;
+    Animated.sequence([
+      Animated.timing(deleteScale, {
+        toValue: 1.06,
+        duration: 70,
+        useNativeDriver: true
+      }),
+      Animated.parallel([
+        Animated.timing(deleteScale, {
+          toValue: 0.3,
+          duration: 160,
+          useNativeDriver: true
+        }),
+        Animated.timing(deleteOpacity, {
+          toValue: 0,
+          duration: 150,
+          useNativeDriver: true
+        })
+      ])
+    ]).start(() => setDeleteTarget(null));
+  };
 
   const latestReqId = useRef(0);
 
@@ -94,7 +140,7 @@ export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
         }
       } catch (requestError: any) {
         if (reqId === latestReqId.current) {
-          const message = requestError?.response?.data?.message || 'Unable to load products.';
+          const message = getCleanErrorMessage(requestError, 'Unable to load products.');
           setError(message);
           toast.error(message);
         }
@@ -120,17 +166,21 @@ export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
 
   // Android Back Handler: close modal if open
   useEffect(() => {
-    if (!deleteTarget) return;
     const backAction = () => {
-      if (!deleting) {
-        setDeleteTarget(null);
+      if (deleteTarget) {
+        closeDeleteModal();
         return true;
       }
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+        return true;
+      }
+      navigation.navigate('AdminDashboard' as any);
       return true;
     };
     const subscription = BackHandler.addEventListener('hardwareBackPress', backAction);
     return () => subscription.remove();
-  }, [deleteTarget, deleting]);
+  }, [deleteTarget, navigation]);
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -146,7 +196,7 @@ export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
       setDeleteTarget(null);
     } catch (requestError: any) {
       haptics.errorNotification();
-      toast.error(requestError?.response?.data?.message || 'Unable to delete product. Please try again.');
+      toast.error(getCleanErrorMessage(requestError, 'Unable to delete product. Please try again.'));
     } finally {
       setDeleting(false);
     }
@@ -173,7 +223,7 @@ export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
       );
     } catch (err: any) {
       haptics.errorNotification();
-      toast.error(err?.response?.data?.message || 'Failed to update product availability');
+      toast.error(getCleanErrorMessage(err, 'Failed to update product availability'));
     } finally {
       setTogglingId(null);
     }
@@ -281,82 +331,89 @@ export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           </View>
 
-          <View style={styles.actions}>
-            {/* EDIT PRODUCT */}
-            <Pressable
-              style={styles.editButton}
-              onPress={() => navigation.navigate('AddProduct', { product: item })}
-              accessibilityLabel={`Edit ${item.name}`}
-            >
-              <MaterialCommunityIcons name="pencil-outline" size={15} color={colors.primary} />
-              <Text style={styles.editText}>Edit</Text>
-            </Pressable>
+          <View style={styles.actionsContainer}>
+            {/* ROW 1: PRIMARY ACTIONS (Edit & Stock Status) */}
+            <View style={styles.actionsRow}>
+              {/* EDIT PRODUCT */}
+              <Pressable
+                style={[styles.actionBtn, styles.editButton]}
+                onPress={() => navigation.navigate('AddProduct', { product: item })}
+                accessibilityLabel={`Edit ${item.name}`}
+              >
+                <MaterialCommunityIcons name="pencil-outline" size={15} color={colors.primary} />
+                <Text style={[styles.actionBtnText, { color: colors.primary }]}>Edit Details</Text>
+              </Pressable>
 
-            {/* STATUS ACTION 1 */}
-            {isActive ? (
-              <Pressable
-                style={[styles.toggleActiveBtn, { borderColor: '#FDE68A', backgroundColor: '#FEF3C7' }]}
-                disabled={isToggling}
-                onPress={() => handleChangeAvailability(item, 'out_of_stock')}
-              >
-                {isToggling ? (
-                  <ActivityIndicator size="small" color="#D97706" style={{ transform: [{ scale: 0.7 }] }} />
-                ) : (
-                  <>
-                    <MaterialCommunityIcons name="alert-circle-outline" size={14} color="#D97706" />
-                    <Text style={[styles.toggleActiveText, { color: '#D97706' }]}>Mark Out of Stock</Text>
-                  </>
-                )}
-              </Pressable>
-            ) : (
-              <Pressable
-                style={[styles.toggleActiveBtn, { borderColor: colors.successBorder, backgroundColor: colors.successSurface }]}
-                disabled={isToggling}
-                onPress={() => handleChangeAvailability(item, 'active')}
-              >
-                {isToggling ? (
-                  <ActivityIndicator size="small" color={colors.success} style={{ transform: [{ scale: 0.7 }] }} />
-                ) : (
-                  <>
-                    <MaterialCommunityIcons name="check-circle-outline" size={14} color={colors.success} />
-                    <Text style={[styles.toggleActiveText, { color: colors.success }]}>
-                      {isOutOfStock ? 'Restore' : 'Make Available'}
-                    </Text>
-                  </>
-                )}
-              </Pressable>
-            )}
+              {/* STOCK STATUS TOGGLE */}
+              {isActive ? (
+                <Pressable
+                  style={[styles.actionBtn, styles.stockWarningBtn]}
+                  disabled={isToggling}
+                  onPress={() => handleChangeAvailability(item, 'out_of_stock')}
+                >
+                  {isToggling ? (
+                    <ActivityIndicator size="small" color="#D97706" style={{ transform: [{ scale: 0.7 }] }} />
+                  ) : (
+                    <>
+                      <MaterialCommunityIcons name="alert-circle-outline" size={14} color="#D97706" />
+                      <Text style={[styles.actionBtnText, { color: '#D97706' }]} numberOfLines={1}>
+                        {isOutOfStock ? 'Out of Stock' : 'Mark Out of Stock'}
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+              ) : (
+                <Pressable
+                  style={[styles.actionBtn, styles.stockSuccessBtn]}
+                  disabled={isToggling}
+                  onPress={() => handleChangeAvailability(item, 'active')}
+                >
+                  {isToggling ? (
+                    <ActivityIndicator size="small" color={colors.success} style={{ transform: [{ scale: 0.7 }] }} />
+                  ) : (
+                    <>
+                      <MaterialCommunityIcons name="check-circle-outline" size={14} color={colors.success} />
+                      <Text style={[styles.actionBtnText, { color: colors.success }]} numberOfLines={1}>
+                        {isOutOfStock ? 'Restore Stock' : 'Make Available'}
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+              )}
+            </View>
 
-            {/* STATUS ACTION 2 */}
-            {!isUnavailable ? (
-              <Pressable
-                style={[styles.toggleActiveBtn, { borderColor: '#FECACA', backgroundColor: '#FEE2E2' }]}
-                disabled={isToggling}
-                onPress={() => handleChangeAvailability(item, 'unavailable')}
-              >
-                <MaterialCommunityIcons name="eye-off-outline" size={14} color="#DC2626" />
-                <Text style={[styles.toggleActiveText, { color: '#DC2626' }]}>Disable</Text>
-              </Pressable>
-            ) : (
-              <Pressable
-                style={[styles.toggleActiveBtn, { borderColor: '#FDE68A', backgroundColor: '#FEF3C7' }]}
-                disabled={isToggling}
-                onPress={() => handleChangeAvailability(item, 'out_of_stock')}
-              >
-                <MaterialCommunityIcons name="alert-circle-outline" size={14} color="#D97706" />
-                <Text style={[styles.toggleActiveText, { color: '#D97706' }]}>Out of Stock</Text>
-              </Pressable>
-            )}
+            {/* ROW 2: SECONDARY ACTIONS (Visibility Toggle & Permanent Delete) */}
+            <View style={styles.actionsRow}>
+              {!isUnavailable ? (
+                <Pressable
+                  style={[styles.actionBtn, styles.disableBtn]}
+                  disabled={isToggling}
+                  onPress={() => handleChangeAvailability(item, 'unavailable')}
+                >
+                  <MaterialCommunityIcons name="eye-off-outline" size={14} color="#DC2626" />
+                  <Text style={[styles.actionBtnText, { color: '#DC2626' }]}>Disable Listing</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  style={[styles.actionBtn, styles.enableBtn]}
+                  disabled={isToggling}
+                  onPress={() => handleChangeAvailability(item, 'active')}
+                >
+                  <MaterialCommunityIcons name="eye-outline" size={14} color={colors.primary} />
+                  <Text style={[styles.actionBtnText, { color: colors.primary }]}>Enable Listing</Text>
+                </Pressable>
+              )}
 
-            {/* PERMANENT DELETE */}
-            <Pressable
-              style={styles.deleteButton}
-              onPress={() => setDeleteTarget(item)}
-              accessibilityLabel={`Delete ${item.name}`}
-            >
-              <MaterialCommunityIcons name="trash-can-outline" size={15} color={colors.danger} />
-              <Text style={styles.deleteText}>Delete</Text>
-            </Pressable>
+              {/* PERMANENT DELETE */}
+              <Pressable
+                style={[styles.actionBtn, styles.deleteButton]}
+                onPress={() => setDeleteTarget(item)}
+                accessibilityLabel={`Delete ${item.name}`}
+              >
+                <MaterialCommunityIcons name="trash-can-outline" size={15} color={colors.danger} />
+                <Text style={[styles.actionBtnText, { color: colors.danger }]}>Delete SKU</Text>
+              </Pressable>
+            </View>
           </View>
         </View>
       </FadeCard>
@@ -367,7 +424,17 @@ export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* HEADER BAR */}
       <View style={styles.header}>
-        <Pressable accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={styles.backButton}>
+        <Pressable
+          accessibilityLabel="Go back"
+          onPress={() => {
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('AdminDashboard' as any);
+            }
+          }}
+          style={styles.backButton}
+        >
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Pressable>
         <View style={styles.headerCopy}>
@@ -521,11 +588,22 @@ export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
       <Modal
         visible={Boolean(deleteTarget)}
         transparent
-        animationType="fade"
-        onRequestClose={() => !deleting && setDeleteTarget(null)}
+        animationType="none"
+        onRequestClose={closeDeleteModal}
       >
         <View style={styles.modalBackdrop}>
-          <View style={styles.confirmCard}>
+          <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15, 23, 42, 0.65)', opacity: deleteOpacity }]}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={closeDeleteModal} />
+          </Animated.View>
+          <Animated.View
+            style={[
+              styles.confirmCard,
+              {
+                opacity: deleteOpacity,
+                transform: [{ scale: deleteScale }]
+              }
+            ]}
+          >
             <View style={styles.confirmIcon}>
               <MaterialCommunityIcons name="trash-can-outline" size={26} color={colors.danger} />
             </View>
@@ -540,7 +618,7 @@ export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
                   title="Cancel"
                   variant="secondary"
                   disabled={deleting}
-                  onPress={() => setDeleteTarget(null)}
+                  onPress={closeDeleteModal}
                 />
               </View>
               <View style={styles.confirmHalf}>
@@ -553,7 +631,7 @@ export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
                 />
               </View>
             </View>
-          </View>
+          </Animated.View>
         </View>
       </Modal>
     </SafeAreaView>
@@ -688,48 +766,52 @@ const styles = StyleSheet.create({
   metricWarning: { color: '#D97706' },
   metricDanger: { color: colors.danger },
   metricGood: { color: colors.success },
-  actions: { flexDirection: 'row', gap: 8 },
-  editButton: {
+  actionsContainer: {
+    gap: 8,
+    marginTop: 4
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    gap: 8
+  },
+  actionBtn: {
     flex: 1,
     minHeight: 38,
-    borderRadius: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    gap: 4
+  },
+  actionBtnText: {
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+  editButton: {
     backgroundColor: colors.infoSurface,
-    borderWidth: 1,
-    borderColor: colors.infoBorder,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4
+    borderColor: colors.infoBorder
   },
-  editText: { color: colors.primaryPressed, fontSize: 12, fontWeight: '900' },
-  toggleActiveBtn: {
-    flex: 1.25,
-    minHeight: 38,
-    borderRadius: 10,
+  stockWarningBtn: {
     backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4
+    borderColor: '#FDE68A'
   },
-  toggleActiveBtnInactive: {
+  stockSuccessBtn: {
     backgroundColor: colors.successSurface,
     borderColor: colors.successBorder
   },
-  toggleActiveText: { fontSize: 12, fontWeight: '900' },
+  disableBtn: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FECACA'
+  },
+  enableBtn: {
+    backgroundColor: colors.infoSurface,
+    borderColor: colors.infoBorder
+  },
   deleteButton: {
-    flex: 1,
-    minHeight: 38,
-    borderRadius: 10,
     backgroundColor: colors.dangerSurface,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4
+    borderColor: colors.dangerBorder
   },
   deleteText: { color: colors.danger, fontSize: 12, fontWeight: '900' },
   loadingCard: { minHeight: 150, alignItems: 'center', justifyContent: 'center', gap: 8 },

@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { useEffect, useMemo } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
@@ -27,18 +27,17 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 export const RootNavigator: React.FC = () => {
   const dispatch = useAppDispatch();
   const { user, restoring } = useAppSelector((state) => state.auth);
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
 
   useEffect(() => {
     dispatch(restoreSession());
   }, [dispatch]);
 
   const navTheme = useMemo(() => {
-    const base = isDark ? DarkTheme : DefaultTheme;
     return {
-      ...base,
+      ...DefaultTheme,
       colors: {
-        ...base.colors,
+        ...DefaultTheme.colors,
         primary: colors.primary,
         background: colors.bg,
         card: colors.card,
@@ -46,7 +45,7 @@ export const RootNavigator: React.FC = () => {
         border: colors.border
       }
     };
-  }, [isDark, colors]);
+  }, [colors]);
 
   const screenOptions = useMemo(
     () => ({

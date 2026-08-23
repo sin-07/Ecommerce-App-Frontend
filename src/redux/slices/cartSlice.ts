@@ -1,6 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api } from '../../constants/api';
+import { api, getCleanErrorMessage } from '../../constants/api';
 import { CartItem } from '../../constants/types';
 
 type CartState = {
@@ -17,7 +17,15 @@ const initialState: CartState = {
   error: null
 };
 
-const mapCart = (payload: any): CartItem[] => payload.items || [];
+const mapCart = (payload: any): CartItem[] => {
+  if (!payload || !Array.isArray(payload.items)) return [];
+  return payload.items.filter(
+    (item: any) =>
+      item &&
+      item.product &&
+      (typeof item.product === 'object' ? Boolean(item.product._id) : typeof item.product === 'string' && item.product.trim().length > 0)
+  );
+};
 const CART_STORAGE_KEY = '@b2b-cart-v1';
 
 const persistCart = async (items: CartItem[]) => {
@@ -33,7 +41,13 @@ export const hydrateCart = createAsyncThunk('cart/hydrate', async () => {
     const raw = await AsyncStorage.getItem(CART_STORAGE_KEY);
     if (!raw) return [] as CartItem[];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as CartItem[]) : ([] as CartItem[]);
+    if (!Array.isArray(parsed)) return [] as CartItem[];
+    return parsed.filter(
+      (item: any) =>
+        item &&
+        item.product &&
+        (typeof item.product === 'object' ? Boolean(item.product._id) : typeof item.product === 'string' && item.product.trim().length > 0)
+    ) as CartItem[];
   } catch {
     return [] as CartItem[];
   }
@@ -46,7 +60,9 @@ export const fetchCart = createAsyncThunk('cart/fetch', async (_, { rejectWithVa
     await persistCart(items);
     return items;
   } catch (error: any) {
-    return rejectWithValue(error?.response?.data?.message || 'Failed to fetch cart');
+    const cleanMsg = getCleanErrorMessage(error, 'Failed to fetch cart');
+    if (__DEV__) console.error('[CartThunk] fetchCart failed:', error?.message || cleanMsg);
+    return rejectWithValue(cleanMsg);
   }
 });
 
@@ -59,7 +75,9 @@ export const addCartItem = createAsyncThunk(
       await persistCart(items);
       return items;
     } catch (error: any) {
-      return rejectWithValue(error?.response?.data?.message || 'Failed to add item');
+      const cleanMsg = getCleanErrorMessage(error, 'Failed to add item to cart');
+      if (__DEV__) console.error('[CartThunk] addCartItem failed:', error?.message || cleanMsg);
+      return rejectWithValue(cleanMsg);
     }
   }
 );
@@ -73,7 +91,9 @@ export const updateCartItem = createAsyncThunk(
       await persistCart(items);
       return items;
     } catch (error: any) {
-      return rejectWithValue(error?.response?.data?.message || 'Failed to update item');
+      const cleanMsg = getCleanErrorMessage(error, 'Failed to update item quantity');
+      if (__DEV__) console.error('[CartThunk] updateCartItem failed:', error?.message || cleanMsg);
+      return rejectWithValue(cleanMsg);
     }
   }
 );
@@ -85,7 +105,9 @@ export const removeCartItem = createAsyncThunk('cart/removeItem', async (product
     await persistCart(items);
     return items;
   } catch (error: any) {
-    return rejectWithValue(error?.response?.data?.message || 'Failed to remove item');
+    const cleanMsg = getCleanErrorMessage(error, 'Failed to remove item from cart');
+    if (__DEV__) console.error('[CartThunk] removeCartItem failed:', error?.message || cleanMsg);
+    return rejectWithValue(cleanMsg);
   }
 });
 
@@ -96,7 +118,9 @@ export const clearCart = createAsyncThunk('cart/clear', async (_, { rejectWithVa
     await persistCart(items);
     return items;
   } catch (error: any) {
-    return rejectWithValue(error?.response?.data?.message || 'Failed to clear cart');
+    const cleanMsg = getCleanErrorMessage(error, 'Failed to clear cart');
+    if (__DEV__) console.error('[CartThunk] clearCart failed:', error?.message || cleanMsg);
+    return rejectWithValue(cleanMsg);
   }
 });
 

@@ -33,7 +33,7 @@ const CATEGORIES_DATA: CategoryCardData[] = [
     id: 'beverages',
     category: 'Beverages',
     title: 'BEVERAGES',
-    subtitle: 'Chilled & Packaged Beverages',
+    subtitle: 'Packaged & Bottled Beverages',
     description: 'Direct factory soda crates, packaged juices & energy drinks',
     icon: 'cup-water',
     accent: '#0284C7',

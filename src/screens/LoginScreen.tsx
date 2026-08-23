@@ -20,11 +20,12 @@ import { BeverageLoader } from '../components/BeverageLoader';
 import { DeveloperNoteModal } from '../components/DeveloperNoteModal';
 import { colors, radius, shadows } from '../constants/theme';
 import { useAppDispatch, useAppSelector } from '../hooks/reduxHooks';
-import { clearPendingAction, login } from '../redux/slices/authSlice';
+import { clearAuthError, clearPendingAction, login } from '../redux/slices/authSlice';
 import { addCartItem } from '../redux/slices/cartSlice';
 import { toggleWishlist } from '../redux/slices/wishlistSlice';
 import { RootStackParamList } from '../navigation/types';
 import { toast } from '../utils/toast';
+import { getCleanErrorMessage } from '../constants/api';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
@@ -46,32 +47,33 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const passwordInputRef = useRef<NativeTextInput | null>(null);
 
   const handleLogin = async () => {
+    if (signingIn || loading) return;
+
     setValidationError('');
+    dispatch(clearAuthError());
+
     const cleanEmail = email.trim();
     const cleanPassword = password;
 
     if (!cleanEmail) {
-      setValidationError('Please enter your business email');
-      toast.show('Email address is required', 'error');
+      setValidationError('Please enter your business email.');
       return;
     }
 
     if (!emailPattern.test(cleanEmail)) {
-      setValidationError('Please enter a valid email address');
-      toast.show('Invalid email format', 'error');
+      setValidationError('Please enter a valid email address.');
       return;
     }
 
     if (!cleanPassword) {
-      setValidationError('Please enter your account password');
-      toast.show('Password is required', 'error');
+      setValidationError('Please enter your account password.');
       return;
     }
 
     setSigningIn(true);
     try {
       const session = await dispatch(login({ email: cleanEmail, password: cleanPassword })).unwrap();
-      toast.show('Welcome to AP Enterprises! ✓', 'success', 'Signed In');
+      toast.show('Welcome to EggKart by AP Enterprises! ✓', 'success', 'Signed In');
 
       // Fulfill pending action if one exists for buyer
       if (pendingAction && session?.user?.role === 'buyer') {
@@ -124,9 +126,11 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
         }
       }
     } catch (err: any) {
-      const msg = typeof err === 'string' ? err : err?.message || 'Login failed. Please verify your credentials.';
+      const msg = getCleanErrorMessage(err, 'Invalid email or password. Please verify your credentials.');
       setValidationError(msg);
-      toast.show(msg, 'error');
+      if (__DEV__) {
+        console.warn(`[Login] Authentication failed: ${typeof err === 'string' ? err : err?.message || 'Unauthorized'}`);
+      }
     } finally {
       setSigningIn(false);
     }
@@ -149,27 +153,34 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <BeverageLoader visible={signingIn} mode="auth" title="AP Enterprises" subtitle="Verifying your wholesale credentials..." />
+        <BeverageLoader visible={signingIn} mode="auth" title="EggKart by AP Enterprises" subtitle="Verifying your wholesale credentials..." />
 
         {/* TOP SAFE-AREA BAR / BACK BUTTON */}
-        {navigation.canGoBack() ? (
-          <View style={styles.topBar}>
-            <Pressable
-              style={styles.backButton}
-              onPress={() => navigation.goBack()}
-              hitSlop={8}
-              accessibilityLabel="Back to catalog"
-            >
-              <MaterialCommunityIcons name="arrow-left" size={18} color={colors.primary} />
-              <Text style={styles.backButtonText}>Back to Catalog</Text>
-            </Pressable>
-          </View>
-        ) : null}
+        <View style={styles.topBar}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => {
+              if (navigation.canGoBack()) {
+                navigation.goBack();
+              } else {
+                navigation.navigate('Home' as any);
+              }
+            }}
+            hitSlop={8}
+            accessibilityLabel="Back to home"
+          >
+            <MaterialCommunityIcons name="arrow-left" size={18} color={colors.primary} />
+            <Text style={styles.backButtonText}>Back to Home</Text>
+          </Pressable>
+        </View>
 
         <ScrollView
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: Math.max(28, insets.bottom + 20) }
+            {
+              paddingTop: Math.max(12, insets.top),
+              paddingBottom: Math.max(32, insets.bottom + 24)
+            }
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -179,9 +190,9 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.logoBadge}>
             <Image source={logoSource} style={styles.logoImage} resizeMode="contain" />
           </View>
-          <Text style={styles.brandName}>AP Enterprises</Text>
+          <Text style={styles.brandName}>EggKart by AP Enterprises</Text>
           <View style={styles.taglinePill}>
-            <Text style={styles.taglineText}>PREMIUM B2B BEVERAGE SUPPLY</Text>
+            <Text style={styles.taglineText}>FARM FRESH EGGS & BEVERAGES WHOLESALE</Text>
           </View>
           <Text style={styles.welcomeText}>Sign in to your wholesale account</Text>
         </View>
@@ -211,6 +222,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 onChangeText={(text) => {
                   setEmail(text);
                   setValidationError('');
+                  dispatch(clearAuthError());
                 }}
                 onFocus={() => setEmailFocused(true)}
                 onBlur={() => setEmailFocused(false)}
@@ -253,6 +265,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 onChangeText={(text) => {
                   setPassword(text);
                   setValidationError('');
+                  dispatch(clearAuthError());
                 }}
                 onFocus={() => setPasswordFocused(true)}
                 onBlur={() => setPasswordFocused(false)}
@@ -314,7 +327,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
         {/* REGISTER FOOTER */}
         <View style={styles.footerRow}>
-          <Text style={styles.footerText}>New to AP Enterprises beverage supply?</Text>
+          <Text style={styles.footerText}>New to EggKart by AP Enterprises?</Text>
           <Pressable onPress={() => navigation.navigate('Register')} hitSlop={8}>
             <Text style={styles.registerLink}>Register Account</Text>
           </Pressable>

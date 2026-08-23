@@ -1,9 +1,9 @@
 import { Product } from '../constants/types';
 import { getPricingTiers } from './pricing';
 
-export const getSmartDiscountSuggestion = (product: Product, quantity: number) => {
+export const getSmartDiscountSuggestion = (product?: Product | null, quantity?: number) => {
   const tiers = getPricingTiers(product);
-  const currentQty = Math.max(1, quantity);
+  const currentQty = Math.max(1, Number(quantity) || 1);
   const nextTier = tiers.find((tier) => currentQty < tier.minQty);
 
   if (!nextTier) {

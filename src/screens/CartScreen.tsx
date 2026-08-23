@@ -21,7 +21,7 @@ import { MaterialCommunityIcons, Ionicons, Feather } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BeverageLoader } from '../components/BeverageLoader';
 import { EmptyState, LoadingView } from '../components/StateViews';
-import { API_BASE_URL, api } from '../constants/api';
+import { API_BASE_URL, api, getCleanErrorMessage } from '../constants/api';
 import { CartItem, SavedAddress } from '../constants/types';
 import { colors, radius, shadows } from '../constants/theme';
 import { useNetwork } from '../contexts/NetworkContext';
@@ -53,10 +53,18 @@ type CartRowProps = {
 };
 
 const CartRow = memo(({ item, isPending = false, onIncrement, onDecrement, onRemove }: CartRowProps) => {
-  const imageUrl = resolveImageUrl(item.product.imageUrl);
-  const moq = Math.max(1, item.product.minOrderQuantity || 1);
-  const unit = item.product.unit || 'unit';
-  const line = getLinePricing(item.product, item.quantity);
+  const product = item?.product;
+  const productName = typeof product === 'object' && product ? product.name : 'Product';
+  const productCategory = typeof product === 'object' && product ? product.category : 'General';
+  const productPackSize = typeof product === 'object' && product ? product.packSize : undefined;
+  const productUnit = typeof product === 'object' && product ? product.unit : 'unit';
+  const productImageUrl = typeof product === 'object' && product ? product.imageUrl : undefined;
+  const productMoq = typeof product === 'object' && product ? product.minOrderQuantity : 1;
+
+  const imageUrl = resolveImageUrl(productImageUrl);
+  const moq = Math.max(1, productMoq || 1);
+  const unit = productUnit || 'unit';
+  const line = getLinePricing(product, item?.quantity || 1);
 
   return (
     <View style={styles.itemCard}>
@@ -66,7 +74,7 @@ const CartRow = memo(({ item, isPending = false, onIncrement, onDecrement, onRem
         ) : (
           <View style={styles.imagePlaceholder}>
             <MaterialCommunityIcons
-              name={item.product.category?.toLowerCase().includes('egg') ? 'egg-outline' : 'bottle-soda-classic-outline'}
+              name={productCategory?.toLowerCase().includes('egg') ? 'egg-outline' : 'bottle-soda-classic-outline'}
               size={32}
               color={colors.primary}
             />
@@ -74,13 +82,13 @@ const CartRow = memo(({ item, isPending = false, onIncrement, onDecrement, onRem
         )}
         <View style={styles.itemMetaWrap}>
           <View style={styles.categoryRow}>
-            <Text style={styles.itemCategory}>{item.product.category || 'General'}</Text>
-            {item.product.packSize ? (
-              <Text style={styles.packTag}>{item.product.packSize}</Text>
+            <Text style={styles.itemCategory}>{productCategory || 'General'}</Text>
+            {productPackSize ? (
+              <Text style={styles.packTag}>{productPackSize}</Text>
             ) : null}
           </View>
           <Text style={styles.itemName} numberOfLines={2}>
-            {item.product.name}
+            {productName}
           </Text>
           <Text style={styles.itemMeta}>
             {formatINR(line.unitPrice)} / {unit} • Min: {moq}
@@ -91,7 +99,7 @@ const CartRow = memo(({ item, isPending = false, onIncrement, onDecrement, onRem
           ) : null}
         </View>
         <Pressable
-          accessibilityLabel={`Remove ${item.product.name} from cart`}
+          accessibilityLabel={`Remove ${productName} from cart`}
           onPress={() => onRemove(item)}
           disabled={isPending}
           style={[styles.removeButton, isPending && { opacity: 0.5 }]}
@@ -117,7 +125,7 @@ const CartRow = memo(({ item, isPending = false, onIncrement, onDecrement, onRem
           >
             <MaterialCommunityIcons name="minus" size={17} color={colors.primary} />
           </Pressable>
-          <Text style={styles.qtyValue}>{item.quantity}</Text>
+          <Text style={styles.qtyValue}>{item?.quantity || 0}</Text>
           <Pressable
             accessibilityLabel="Increase quantity"
             onPress={() => onIncrement(item)}
@@ -138,7 +146,7 @@ CartRow.displayName = 'CartRow';
 export const CartScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { isOnline } = useNetwork();
   const { items, loading, pendingItems = {} } = useAppSelector((state) => state.cart);
   const { user } = useAppSelector((state) => state.auth);
@@ -340,38 +348,48 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
       setAddAddressModalVisible(false);
     } catch (err: any) {
       haptics.errorNotification();
-      toast.error(err?.response?.data?.message || 'Failed to save address');
+      toast.error(getCleanErrorMessage(err, 'Failed to save address'));
     } finally {
       setSavingAddress(false);
     }
   };
 
+  const validItems = useMemo(
+    () => (items || []).filter((item) => item && item.product),
+    [items]
+  );
+
   const summary = useMemo(
     () =>
-      items.reduce(
+      validItems.reduce(
         (acc, item) => {
-          const line = getLinePricing(item.product, item.quantity);
+          const qty = Number(item?.quantity) || 0;
+          const line = getLinePricing(item.product, qty);
           acc.subtotal += line.subtotal;
           acc.savings += line.savings;
-          acc.totalCases += item.quantity;
+          acc.totalCases += qty;
           return acc;
         },
         { subtotal: 0, savings: 0, totalCases: 0 }
       ),
-    [items]
+    [validItems]
   );
 
   const onIncrement = useCallback(
     async (item: CartItem) => {
-      if (pendingItems[item.product._id]) return;
-      if (item.quantity >= item.product.stock) {
+      const pid = typeof item.product === 'object' && item.product ? item.product._id : String(item.product || '');
+      if (!pid || pendingItems[pid]) return;
+      const stock = typeof item.product === 'object' && item.product && typeof item.product.stock === 'number'
+        ? item.product.stock
+        : Infinity;
+      if (item.quantity >= stock) {
         haptics.errorNotification();
-        toast.show(`Only ${item.product.stock} cases available in stock.`, 'error');
+        toast.show(`Only ${stock} cases available in stock.`, 'error');
         return;
       }
       haptics.selection();
       try {
-        await dispatch(updateCartItem({ productId: item.product._id, quantity: item.quantity + 1 })).unwrap();
+        await dispatch(updateCartItem({ productId: pid, quantity: (item.quantity || 0) + 1 })).unwrap();
       } catch (err: any) {
         haptics.errorNotification();
         toast.show(err || 'Failed to update case quantity', 'error');
@@ -382,16 +400,17 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
 
   const onDecrement = useCallback(
     async (item: CartItem) => {
-      if (pendingItems[item.product._id]) return;
-      const moq = Math.max(1, item.product.minOrderQuantity || 1);
-      if (item.quantity - 1 < moq) {
+      const pid = typeof item.product === 'object' && item.product ? item.product._id : String(item.product || '');
+      if (!pid || pendingItems[pid]) return;
+      const moq = Math.max(1, (typeof item.product === 'object' && item.product ? item.product.minOrderQuantity : 1) || 1);
+      if ((item.quantity || 0) - 1 < moq) {
         haptics.lightImpact();
         toast.show(`Minimum order is ${moq} cases. Remove item if not needed.`, 'info');
         return;
       }
       haptics.selection();
       try {
-        await dispatch(updateCartItem({ productId: item.product._id, quantity: item.quantity - 1 })).unwrap();
+        await dispatch(updateCartItem({ productId: pid, quantity: (item.quantity || 0) - 1 })).unwrap();
       } catch (err: any) {
         haptics.errorNotification();
         toast.show(err || 'Failed to update case quantity', 'error');
@@ -402,11 +421,13 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
 
   const onRemove = useCallback(
     async (item: CartItem) => {
-      if (pendingItems[item.product._id]) return;
+      const pid = typeof item.product === 'object' && item.product ? item.product._id : String(item.product || '');
+      if (!pid || pendingItems[pid]) return;
+      const name = typeof item.product === 'object' && item.product ? item.product.name : 'Item';
       haptics.lightImpact();
       try {
-        await dispatch(removeCartItem(item.product._id)).unwrap();
-        toast.show(`${item.product.name} removed from cart.`, 'success');
+        await dispatch(removeCartItem(pid)).unwrap();
+        toast.show(`${name} removed from cart.`, 'success');
       } catch (err: any) {
         haptics.errorNotification();
         toast.show(err || 'Failed to remove item', 'error');
@@ -518,20 +539,30 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
   const header = useMemo(
     () => (
       <View style={styles.header}>
-        <Pressable accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={styles.backButton}>
+        <Pressable
+          accessibilityLabel="Go back"
+          onPress={() => {
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('Home' as any);
+            }
+          }}
+          style={styles.backButton}
+        >
           <MaterialCommunityIcons name="arrow-left" size={22} color={colors.text} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle}>Wholesale Cart</Text>
           <Text style={styles.headerSubtitle}>
-            {items.length
-              ? `${items.length} product line${items.length === 1 ? '' : 's'} (${summary.totalCases} units)`
+            {validItems.length
+              ? `${validItems.length} product line${validItems.length === 1 ? '' : 's'} (${summary.totalCases} units)`
               : 'Review your bulk wholesale order'}
           </Text>
         </View>
       </View>
     ),
-    [navigation, items.length, summary.totalCases]
+    [navigation, colors.text, validItems.length, summary.totalCases]
   );
 
   if (!user) {
@@ -560,7 +591,7 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
     );
   }
 
-  if (!items.length && !successModalVisible) {
+  if (!validItems.length && !successModalVisible) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         {header}
@@ -602,16 +633,19 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
             <Text style={styles.sectionMeta}>{summary.totalCases} total cases</Text>
           </View>
 
-          {items.map((item) => (
-            <CartRow
-              key={item.product._id}
-              item={item}
-              isPending={Boolean(pendingItems[item.product._id])}
-              onIncrement={onIncrement}
-              onDecrement={onDecrement}
-              onRemove={onRemove}
-            />
-          ))}
+          {validItems.map((item, index) => {
+            const pid = typeof item.product === 'object' && item.product ? item.product._id : String(item.product || index);
+            return (
+              <CartRow
+                key={pid || String(index)}
+                item={item}
+                isPending={Boolean(pid && pendingItems[pid])}
+                onIncrement={onIncrement}
+                onDecrement={onDecrement}
+                onRemove={onRemove}
+              />
+            );
+          })}
 
           {/* B2B ORDER SUMMARY CARD */}
           <View style={styles.summaryCard}>
@@ -1820,12 +1854,15 @@ const styles = StyleSheet.create({
   modalSheetBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.65)',
-    justifyContent: 'flex-end'
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16
   },
   modalSheetCard: {
     backgroundColor: colors.card,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
+    borderRadius: radius.xl,
+    width: '100%',
+    maxWidth: 440,
     padding: 20,
     maxHeight: '85%',
     gap: 14,

@@ -68,7 +68,7 @@ const formatTimeAgo = (dateStr: string) => {
 export const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const { user } = useAppSelector((state) => state.auth);
   const { items: notifications, unreadCount, loading, error } = useAppSelector((state) => state.notifications);
 
@@ -195,7 +195,17 @@ export const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* HEADER BAR */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} hitSlop={8}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => {
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('Home' as any);
+            }
+          }}
+          hitSlop={8}
+        >
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
 

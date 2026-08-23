@@ -20,11 +20,11 @@ const logoSource = require('../../assets/Ap-Enterprises.jpeg');
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { OtpInput, OtpInputHandle } from '../components/OtpInput';
 import { BeverageLoader } from '../components/BeverageLoader';
-import { api } from '../constants/api';
+import { api, getCleanErrorMessage } from '../constants/api';
 import { colors, radius, shadows } from '../constants/theme';
 import { useAppDispatch, useAppSelector } from '../hooks/reduxHooks';
 import { RootStackParamList } from '../navigation/types';
-import { clearPendingAction, register, verifyOtp } from '../redux/slices/authSlice';
+import { clearAuthError, clearPendingAction, register, verifyOtp } from '../redux/slices/authSlice';
 import { addCartItem } from '../redux/slices/cartSlice';
 import { toggleWishlist } from '../redux/slices/wishlistSlice';
 import { toast } from '../utils/toast';
@@ -205,7 +205,7 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
           ? 'This email is already registered. Please log in.'
           : status === 429
           ? 'Please wait before requesting another code.'
-          : requestError?.response?.data?.message || 'Unable to send verification email. Please try again.';
+          : getCleanErrorMessage(requestError, 'Unable to send verification email. Please try again.');
       setError(message);
       toast.show(message, 'error');
     } finally {
@@ -226,7 +226,7 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
       toast.show('Email verified successfully ✓', 'success', 'Verified');
       Keyboard.dismiss();
     } catch (verificationError: any) {
-      const message = String(verificationError || 'The verification code is incorrect.');
+      const message = getCleanErrorMessage(verificationError, 'The verification code is incorrect.');
       setOtpVerified(false);
       otpInputRef.current?.shake();
       setError(message);
@@ -314,7 +314,7 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
         navigation.navigate('Home');
       }
     } catch (registrationError: any) {
-      const message = String(registrationError || 'Something went wrong. Please try again.');
+      const message = getCleanErrorMessage(registrationError, 'Unable to complete registration. Please try again.');
       setError(message);
       toast.show(message, 'error');
     } finally {
@@ -333,24 +333,28 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
         <BeverageLoader
           visible={submitting}
           mode="auth"
-          title="AP Enterprises"
+          title="EggKart by AP Enterprises"
           subtitle="Setting up your wholesale account..."
         />
 
         {/* TOP SAFE-AREA BAR / BACK BUTTON */}
-        {navigation.canGoBack() ? (
-          <View style={styles.topBar}>
-            <Pressable
-              style={styles.backButton}
-              onPress={() => navigation.goBack()}
-              hitSlop={8}
-              accessibilityLabel="Back to catalog"
-            >
-              <MaterialCommunityIcons name="arrow-left" size={18} color={colors.primary} />
-              <Text style={styles.backButtonText}>Back to Catalog</Text>
-            </Pressable>
-          </View>
-        ) : null}
+        <View style={styles.topBar}>
+          <Pressable
+            style={styles.backButton}
+            onPress={() => {
+              if (navigation.canGoBack()) {
+                navigation.goBack();
+              } else {
+                navigation.navigate('Home' as any);
+              }
+            }}
+            hitSlop={8}
+            accessibilityLabel="Back to home"
+          >
+            <MaterialCommunityIcons name="arrow-left" size={18} color={colors.primary} />
+            <Text style={styles.backButtonText}>Back to Home</Text>
+          </Pressable>
+        </View>
 
         <ScrollView
           ref={scrollViewRef}
@@ -365,7 +369,7 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               <Image source={logoSource} style={styles.logoImage} resizeMode="contain" />
             </View>
             <View style={styles.headerBadge}>
-              <Text style={styles.headerBadgeText}>AP ENTERPRISES</Text>
+              <Text style={styles.headerBadgeText}>EGGKART BY AP ENTERPRISES</Text>
             </View>
             <Text style={styles.title}>Wholesale Registration</Text>
             <Text style={styles.subtitle}>

@@ -29,7 +29,7 @@ export const PROMO_SLIDES: PromoSlide[] = [
   {
     id: 'slide-beverages',
     tag: 'DIRECT FACTORY SUPPLY',
-    title: 'Chilled Beverages Wholesale',
+    title: 'Beverages Wholesale',
     subtitle: 'Coca-Cola, Pepsi, Sprite, energy drinks and more.',
     buttonLabel: 'Explore Beverages',
     bg: '#0B1220',

@@ -29,7 +29,8 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Wishlist'>;
 
 export const WishlistScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
-  const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   const { items } = useAppSelector((state) => state.wishlist);
   const pendingCartItems = useAppSelector((state) => state.cart?.pendingItems || {});
   const [refreshing, setRefreshing] = useState(false);
@@ -174,13 +175,22 @@ export const WishlistScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   const { user } = useAppSelector((state) => state.auth);
-  const insets = useSafeAreaInsets();
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       {/* HEADER BAR */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} hitSlop={8}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => {
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('Home' as any);
+            }
+          }}
+          hitSlop={8}
+        >
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <View>

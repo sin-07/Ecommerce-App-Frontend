@@ -14,14 +14,14 @@ type Props = {
 
 const modeConfig: Record<BeverageLoaderMode, { title: string; subtitle: string; icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; liquidColor: string }> = {
   auth: {
-    title: 'AP Enterprises',
-    subtitle: 'Preparing your beverage portal...',
+    title: 'EggKart by AP Enterprises',
+    subtitle: 'Preparing your wholesale trade portal...',
     icon: 'bottle-soda-classic',
     liquidColor: colors.primary
   },
   catalog: {
     title: 'Loading Catalog',
-    subtitle: 'Refreshing wholesale beverage stocks...',
+    subtitle: 'Refreshing wholesale catalog stocks...',
     icon: 'bottle-soda-classic-outline',
     liquidColor: colors.accent
   },
@@ -39,12 +39,12 @@ const modeConfig: Record<BeverageLoaderMode, { title: string; subtitle: string; 
   },
   dispatch: {
     title: 'Order Dispatched',
-    subtitle: 'Your beverage cases are on the way!',
+    subtitle: 'Your wholesale order is on the way!',
     icon: 'truck-fast',
     liquidColor: colors.primary
   },
   custom: {
-    title: 'AP Enterprises',
+    title: 'EggKart by AP Enterprises',
     subtitle: 'Please wait a moment...',
     icon: 'bottle-soda-classic',
     liquidColor: colors.primary

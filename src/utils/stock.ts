@@ -14,8 +14,8 @@ export const getStockLabel = (stock: number) => {
   const status = getStockStatus(stock);
 
   if (status === 'out_of_stock') return 'Out of stock';
-  if (status === 'low_stock') return `Low stock (${stock})`;
-  return `In stock (${stock})`;
+  if (status === 'low_stock') return 'Low stock';
+  return 'In stock';
 };
 
 export const getStockTone = (stock: number) => {

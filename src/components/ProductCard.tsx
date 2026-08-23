@@ -35,26 +35,26 @@ const getCategoryIcon = (category: string) => {
   return 'package-variant-closed';
 };
 
-const getCategoryBadgeTone = (category: string, isDark = false) => {
+const getCategoryBadgeTone = (category: string) => {
   const cat = String(category || '').toLowerCase();
   if (cat.includes('egg')) {
     return {
-      bg: isDark ? '#451A03' : '#FEF3C7',
-      text: isDark ? '#F59E0B' : '#92400E',
-      border: isDark ? '#78350F' : '#FDE68A'
+      bg: '#FEF3C7',
+      text: '#92400E',
+      border: '#FDE68A'
     };
   }
   if (cat.includes('bev') || cat.includes('drink') || cat.includes('soda') || cat.includes('juice')) {
     return {
-      bg: isDark ? '#082F49' : '#E0F2FE',
-      text: isDark ? '#38BDF8' : '#0369A1',
-      border: isDark ? '#0369A1' : '#BAE6FD'
+      bg: '#E0F2FE',
+      text: '#0369A1',
+      border: '#BAE6FD'
     };
   }
   return {
-    bg: isDark ? '#1E293B' : '#F1F5F9',
-    text: isDark ? '#94A3B8' : '#475569',
-    border: isDark ? '#334155' : '#E2E8F0'
+    bg: '#F1F5F9',
+    text: '#475569',
+    border: '#E2E8F0'
   };
 };
 
@@ -68,7 +68,7 @@ const ProductCardBase: React.FC<Props> = ({
   compact
 }) => {
   const dispatch = useAppDispatch();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const user = useAppSelector((state) => state.auth.user);
   const wishlistItems = useAppSelector((state) => state.wishlist?.items || []);
   const isWishlisted = wishlistItems.some((item) => item._id === product._id);
@@ -94,7 +94,7 @@ const ProductCardBase: React.FC<Props> = ({
   const isLowStock = !isUnavailable && !isOutOfStock && stockStatus === 'low_stock';
   const isPurchasable = !isUnavailable && !isOutOfStock;
   const moq = Math.max(1, product.minOrderQuantity || 1);
-  const catTone = getCategoryBadgeTone(product.category, isDark);
+  const catTone = getCategoryBadgeTone(product.category);
 
   const handleToggleWishlist = () => {
     if (!user) {
@@ -131,7 +131,7 @@ const ProductCardBase: React.FC<Props> = ({
     if (onDecrementCart) onDecrementCart();
   };
 
-  const isPending = Boolean(useAppSelector((state) => state.cart?.pendingItems?.[product._id]));
+  const isPending = Boolean(useAppSelector((state) => (product?._id ? state.cart?.pendingItems?.[product._id] : false)));
 
   return (
     <View style={[styles.card, compact && styles.compact]}>
@@ -398,12 +398,12 @@ const styles = StyleSheet.create({
   },
   stockBadge: {
     position: 'absolute',
-    top: 6,
-    left: 6,
+    top: 8,
+    left: 8,
     borderWidth: 1,
     borderRadius: radius.pill,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
@@ -415,19 +415,19 @@ const styles = StyleSheet.create({
   },
   wishlistBtn: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    top: 8,
+    right: 8,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.sm,
     zIndex: 3
   },
   wishlistPressed: {
-    transform: [{ scale: 0.9 }]
+    transform: [{ scale: 0.88 }]
   },
   promoBadge: {
     position: 'absolute',

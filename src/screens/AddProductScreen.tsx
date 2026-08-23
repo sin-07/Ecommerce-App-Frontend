@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProductForm, ProductFormPayload } from '../components/ProductForm';
-import { api, API_BASE_URL } from '../constants/api';
+import { api, API_BASE_URL, getCleanErrorMessage } from '../constants/api';
 import { colors, radius } from '../constants/theme';
 import { RootStackParamList } from '../navigation/types';
 import { useAppDispatch, useAppSelector } from '../hooks/reduxHooks';
@@ -111,13 +111,17 @@ export const AddProductScreen: React.FC<Props> = ({ navigation, route }) => {
       }
 
       toast.success(isEditing ? 'Product updated successfully.' : 'Product added successfully.');
-      navigation.goBack();
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+      } else {
+        navigation.navigate('AdminProducts' as any);
+      }
     } catch (error: any) {
       const validationErrors = error?.response?.data?.errors;
       const message =
         Array.isArray(validationErrors) && validationErrors.length
           ? validationErrors.join(' ')
-          : error?.response?.data?.message || (isEditing ? 'Could not update product.' : 'Could not add product.');
+          : getCleanErrorMessage(error, isEditing ? 'Could not update product.' : 'Could not add product.');
       toast.error(message);
     } finally {
       setSubmitting(false);
@@ -127,7 +131,17 @@ export const AddProductScreen: React.FC<Props> = ({ navigation, route }) => {
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
-        <Pressable accessibilityLabel="Go back" onPress={() => navigation.goBack()} style={styles.back}>
+        <Pressable
+          accessibilityLabel="Go back"
+          onPress={() => {
+            if (navigation.canGoBack()) {
+              navigation.goBack();
+            } else {
+              navigation.navigate('AdminProducts' as any);
+            }
+          }}
+          style={styles.back}
+        >
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </Pressable>
         <View>

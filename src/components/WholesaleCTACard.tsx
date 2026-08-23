@@ -23,7 +23,7 @@ export const WholesaleCTACard: React.FC<Props> = React.memo(({ onPress }) => {
 
           <Text style={styles.title}>READY TO STOCK UP?</Text>
           <Text style={styles.subtitle}>
-            Source commercial supplies, farm-fresh eggs & chilled beverages for your business with guaranteed logistics and tiered commercial rates.
+            Source commercial supplies, farm-fresh eggs & beverages for your business with guaranteed logistics and tiered commercial rates.
           </Text>
 
           <Pressable

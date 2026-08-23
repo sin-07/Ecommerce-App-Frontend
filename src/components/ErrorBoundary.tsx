@@ -1,5 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors, radius, shadows } from '../constants/theme';
 
@@ -49,6 +49,16 @@ export class ErrorBoundary extends Component<Props, State> {
             <Text style={styles.subtitle}>
               An unexpected issue occurred while rendering this screen. Please tap below to reload.
             </Text>
+            {this.state.error ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorName}>{this.state.error.name}: {this.state.error.message}</Text>
+                {__DEV__ && this.state.error.stack ? (
+                  <Text style={styles.errorStack} numberOfLines={6}>
+                    {this.state.error.stack}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
             <TouchableOpacity style={styles.retryBtn} onPress={this.handleRetry} activeOpacity={0.88}>
               <MaterialCommunityIcons name="reload" size={18} color={colors.white} />
               <Text style={styles.retryText}>Try Again</Text>
@@ -121,5 +131,25 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '800'
+  },
+  errorBox: {
+    backgroundColor: '#0F172A',
+    borderRadius: radius.sm,
+    padding: 12,
+    marginVertical: 12,
+    width: '100%',
+    borderWidth: 1,
+    borderColor: '#7F1D1D'
+  },
+  errorName: {
+    color: '#FCA5A5',
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 4
+  },
+  errorStack: {
+    color: '#94A3B8',
+    fontSize: 10,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
   }
 });

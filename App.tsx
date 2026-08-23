@@ -2,11 +2,15 @@ import 'react-native-gesture-handler';
 import 'react-native-reanimated';
 import { StatusBar } from 'expo-status-bar';
 import React, { useMemo } from 'react';
+import { LogBox } from 'react-native';
 import { Provider } from 'react-redux';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
-import { MD3DarkTheme, MD3LightTheme, PaperProvider } from 'react-native-paper';
+import { MD3LightTheme, PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+// Keep technical errors in the terminal only; prevent LogBox banners in the UI
+LogBox.ignoreAllLogs(true);
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { OfflineBanner } from './src/components/OfflineBanner';
 import { ToastHost } from './src/components/ToastHost';
@@ -17,14 +21,13 @@ import { RootNavigator } from './src/navigation/RootNavigator';
 import { store } from './src/redux/store';
 
 const ThemedApp: React.FC = () => {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
 
   const paperTheme = useMemo(() => {
-    const base = isDark ? MD3DarkTheme : MD3LightTheme;
     return {
-      ...base,
+      ...MD3LightTheme,
       colors: {
-        ...base.colors,
+        ...MD3LightTheme.colors,
         primary: colors.primary,
         secondary: colors.accent,
         error: colors.danger,
@@ -36,12 +39,12 @@ const ThemedApp: React.FC = () => {
         outline: colors.border
       }
     };
-  }, [colors, isDark]);
+  }, [colors]);
 
   return (
     <PaperProvider theme={paperTheme}>
       <BottomSheetModalProvider>
-        <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.bg} />
+        <StatusBar style="dark" backgroundColor={colors.bg} />
         <OfflineBanner />
         <NotificationBootstrap />
         <RootNavigator />
