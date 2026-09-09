@@ -34,9 +34,9 @@ const CATEGORY_ITEMS: QuickCategoryItem[] = [
     subtitle: 'Bulk beverage supply for commercial buyers',
     buttonLabel: 'View Beverages',
     icon: 'cup-water',
-    accent: '#0284C7',
-    bgLight: '#F0F9FF',
-    borderLight: '#BAE6FD'
+    accent: '#1D4ED8',
+    bgLight: '#EFF6FF',
+    borderLight: '#BFDBFE'
   },
   {
     id: 'wholesale',

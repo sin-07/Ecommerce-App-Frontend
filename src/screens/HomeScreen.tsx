@@ -223,20 +223,20 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
     Animated.parallel([
       Animated.timing(drawerAnim, {
         toValue: 0,
-        duration: 280,
-        easing: Easing.bezier(0.16, 1, 0.3, 1),
+        duration: 360,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
         useNativeDriver: true
       }),
       Animated.timing(overlayAnim, {
         toValue: 1,
-        duration: 260,
-        easing: Easing.out(Easing.quad),
+        duration: 340,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
         useNativeDriver: true
       }),
       Animated.timing(staggerAnim, {
         toValue: 1,
-        duration: 320,
-        delay: 30,
+        duration: 380,
+        delay: 40,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true
       })
@@ -253,19 +253,19 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
       Animated.parallel([
         Animated.timing(drawerAnim, {
           toValue: -DRAWER_WIDTH,
-          duration: 230,
-          easing: Easing.in(Easing.cubic),
+          duration: 300,
+          easing: Easing.bezier(0.32, 0, 0.67, 0),
           useNativeDriver: true
         }),
         Animated.timing(overlayAnim, {
           toValue: 0,
-          duration: 200,
+          duration: 280,
           easing: Easing.in(Easing.quad),
           useNativeDriver: true
         }),
         Animated.timing(staggerAnim, {
           toValue: 0,
-          duration: 160,
+          duration: 220,
           useNativeDriver: true
         })
       ]).start(({ finished }) => {
@@ -311,12 +311,14 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             Animated.parallel([
               Animated.timing(drawerAnim, {
                 toValue: 0,
-                duration: 180,
+                duration: 260,
+                easing: Easing.bezier(0.22, 1, 0.36, 1),
                 useNativeDriver: true
               }),
               Animated.timing(overlayAnim, {
                 toValue: 1,
-                duration: 150,
+                duration: 240,
+                easing: Easing.bezier(0.22, 1, 0.36, 1),
                 useNativeDriver: true
               })
             ]).start();
@@ -637,7 +639,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.buyAgainHeaderRow}>
               <View style={styles.buyAgainHeaderLeft}>
                 <View style={styles.buyAgainIconCircle}>
-                  <MaterialCommunityIcons name="refresh" size={18} color="#9333EA" />
+                  <MaterialCommunityIcons name="refresh" size={18} color={colors.primary} />
                 </View>
                 <View>
                   <Text style={styles.buyAgainSectionTitle}>Buy Again</Text>
@@ -729,7 +731,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 : 'Top wholesale picks curated for your business'
             }
             badgeLabel="SMART MATCH"
-            badgeTone={{ text: '#7C3AED', bg: '#F5F3FF', border: '#DDD6FE' }}
+            badgeTone={{ text: '#1D4ED8', bg: '#EFF6FF', border: '#BFDBFE' }}
             icon="star-shooting-outline"
             items={recommendations.products}
             onViewProduct={(p) => navigation.navigate('ProductDetails', { productId: p._id, product: p })}
@@ -783,7 +785,7 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 title="Beverages"
                 subtitle="Bulk beverage supply for commercial buyers"
                 badgeLabel="FACTORY DIRECT"
-                badgeTone={{ text: '#0284C7', bg: '#E0F2FE', border: '#BAE6FD' }}
+                badgeTone={{ text: '#1D4ED8', bg: '#EFF6FF', border: '#BFDBFE' }}
                 icon="cup-water"
                 items={beverageProducts}
                 onViewProduct={(p) => navigation.navigate('ProductDetails', { productId: p._id, product: p })}
@@ -1557,7 +1559,7 @@ const styles = StyleSheet.create({
     fontWeight: '700'
   },
   drawerOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
     zIndex: 100
   },
@@ -1920,9 +1922,9 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#FAF5FF',
+    backgroundColor: '#EFF6FF',
     borderWidth: 1,
-    borderColor: '#E9D5FF',
+    borderColor: '#BFDBFE',
     alignItems: 'center',
     justifyContent: 'center'
   },

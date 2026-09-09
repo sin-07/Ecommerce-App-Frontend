@@ -5,6 +5,8 @@ import {
   ActivityIndicator,
   Animated,
   Alert,
+  Dimensions,
+  Easing,
   Image,
   Pressable,
   ScrollView,
@@ -33,6 +35,8 @@ import { getInventoryAnalytics, getStockLabel, getStockStatus } from '../utils/s
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SellerDashboard'>;
 
+const DRAWER_PANEL_WIDTH = 250;
+
 // Beverage Categories for AP Enterprises
 const CATEGORIES = ['Soft Drinks', 'Juices', 'Energy Drinks', 'Water & Soda', 'Tea & Coffee', 'Dairy Beverages'];
 
@@ -43,7 +47,7 @@ const FadeInCard: React.FC<{ index: number; children: React.ReactNode }> = ({ in
     Animated.timing(opacity, {
       toValue: 1,
       duration: 280,
-      delay: Math.min(index, 6) * 60,
+      delay: Math.min(index * 40, 300),
       useNativeDriver: true
     }).start();
   }, [index, opacity]);
@@ -52,15 +56,17 @@ const FadeInCard: React.FC<{ index: number; children: React.ReactNode }> = ({ in
 };
 
 export const SellerDashboardScreen: React.FC<Props> = ({ navigation, route }) => {
+  const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
+  const user = useAppSelector((state) => state.auth.user);
   const { sellerItems } = useAppSelector((state) => state.products);
-  const { user } = useAppSelector((state) => state.auth);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('');
   const [price, setPrice] = useState('');
+  const [category, setCategory] = useState(CATEGORIES[0]);
   const [stock, setStock] = useState('');
+  const [unit, setUnit] = useState('pack');
   const [minOrderQuantity, setMinOrderQuantity] = useState('1');
   const [selectedImage, setSelectedImage] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
@@ -71,6 +77,57 @@ export const SellerDashboardScreen: React.FC<Props> = ({ navigation, route }) =>
 
   const [activeSection, setActiveSection] = useState<'inventory' | 'marketplace'>('inventory');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [isDrawerMounted, setIsDrawerMounted] = useState(false);
+  const drawerAnim = React.useRef(new Animated.Value(DRAWER_PANEL_WIDTH)).current;
+  const overlayAnim = React.useRef(new Animated.Value(0)).current;
+
+  const openDrawer = useCallback(() => {
+    setIsDrawerMounted(true);
+    setDrawerOpen(true);
+    drawerAnim.setValue(DRAWER_PANEL_WIDTH);
+    overlayAnim.setValue(0);
+
+    Animated.parallel([
+      Animated.timing(drawerAnim, {
+        toValue: 0,
+        duration: 360,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true
+      }),
+      Animated.timing(overlayAnim, {
+        toValue: 1,
+        duration: 340,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true
+      })
+    ]).start();
+  }, [drawerAnim, overlayAnim]);
+
+  const closeDrawer = useCallback(
+    (callback?: () => void) => {
+      setDrawerOpen(false);
+      Animated.parallel([
+        Animated.timing(drawerAnim, {
+          toValue: DRAWER_PANEL_WIDTH,
+          duration: 300,
+          easing: Easing.bezier(0.32, 0, 0.67, 0),
+          useNativeDriver: true
+        }),
+        Animated.timing(overlayAnim, {
+          toValue: 0,
+          duration: 280,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true
+        })
+      ]).start(({ finished }) => {
+        if (finished) {
+          setIsDrawerMounted(false);
+          if (callback) callback();
+        }
+      });
+    },
+    [drawerAnim, overlayAnim]
+  );
   const [loggingOut, setLoggingOut] = useState(false);
   const [marketplaceItems, setMarketplaceItems] = useState<Product[]>([]);
   const [inventoryItems, setInventoryItems] = useState<Product[]>([]);
@@ -377,7 +434,7 @@ export const SellerDashboardScreen: React.FC<Props> = ({ navigation, route }) =>
               <Text style={styles.heroSub}>Welcome, {user?.name || 'Seller'}</Text>
             </View>
 
-            <TouchableOpacity style={styles.menuButton} onPress={() => setDrawerOpen((prev) => !prev)}>
+            <TouchableOpacity style={styles.menuButton} onPress={openDrawer}>
               <MaterialCommunityIcons name="menu" size={20} color="#ffffff" />
             </TouchableOpacity>
           </View>
@@ -531,16 +588,23 @@ export const SellerDashboardScreen: React.FC<Props> = ({ navigation, route }) =>
         onSave={saveEdit}
       />
 
-      {drawerOpen ? (
-        <View style={styles.drawerOverlay}>
-          <Pressable style={styles.drawerBackdrop} onPress={() => setDrawerOpen(false)} />
-          <View style={styles.drawerPanel}>
-            <Text style={styles.drawerTitle}>Seller Menu</Text>
+      {isDrawerMounted ? (
+        <View style={styles.drawerOverlay} pointerEvents="box-none">
+          <Animated.View style={[styles.drawerBackdrop, { opacity: overlayAnim }]}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => closeDrawer()} />
+          </Animated.View>
+          <Animated.View style={[styles.drawerPanel, { transform: [{ translateX: drawerAnim }] }]}>
+            <View style={styles.drawerHeaderRow}>
+              <Text style={styles.drawerTitle}>Seller Menu</Text>
+              <TouchableOpacity onPress={() => closeDrawer()} hitSlop={8} style={styles.drawerCloseBtn}>
+                <MaterialCommunityIcons name="close" size={18} color="#eff6ff" />
+              </TouchableOpacity>
+            </View>
             <TouchableOpacity
               style={styles.drawerItem}
               onPress={() => {
                 setActiveSection('inventory');
-                setDrawerOpen(false);
+                closeDrawer();
               }}
             >
               <View style={styles.drawerItemRow}>
@@ -552,7 +616,7 @@ export const SellerDashboardScreen: React.FC<Props> = ({ navigation, route }) =>
               style={styles.drawerItem}
               onPress={() => {
                 setActiveSection('marketplace');
-                setDrawerOpen(false);
+                closeDrawer();
               }}
             >
               <View style={styles.drawerItemRow}>
@@ -563,8 +627,7 @@ export const SellerDashboardScreen: React.FC<Props> = ({ navigation, route }) =>
             <TouchableOpacity
               style={styles.drawerItem}
               onPress={() => {
-                navigation.navigate('Orders');
-                setDrawerOpen(false);
+                closeDrawer(() => navigation.navigate('Orders'));
               }}
             >
               <View style={styles.drawerItemRow}>
@@ -575,8 +638,7 @@ export const SellerDashboardScreen: React.FC<Props> = ({ navigation, route }) =>
             <TouchableOpacity
               style={[styles.drawerItem, styles.drawerLogout]}
               onPress={() => {
-                setDrawerOpen(false);
-                dispatch(logout());
+                closeDrawer(() => dispatch(logout()));
               }}
             >
               <View style={styles.drawerItemRow}>
@@ -584,7 +646,7 @@ export const SellerDashboardScreen: React.FC<Props> = ({ navigation, route }) =>
                 <Text style={styles.drawerItemText}>Logout</Text>
               </View>
             </TouchableOpacity>
-          </View>
+          </Animated.View>
         </View>
       ) : null}
 
@@ -827,26 +889,41 @@ const styles = StyleSheet.create({
     color: '#563a00'
   },
   drawerOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    flexDirection: 'row'
+    ...StyleSheet.absoluteFill,
+    flexDirection: 'row',
+    zIndex: 100
   },
   drawerBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.35)'
+    backgroundColor: 'rgba(15, 23, 42, 0.45)'
   },
   drawerPanel: {
-    width: 230,
+    width: 250,
     backgroundColor: '#0f2342',
     borderLeftWidth: 1,
     borderColor: '#274b7f',
     padding: 16,
-    gap: 8
+    gap: 8,
+    zIndex: 101
+  },
+  drawerHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.x1
   },
   drawerTitle: {
     color: '#f3f8ff',
     fontSize: typeScale.subtitle,
-    fontWeight: '800',
-    marginBottom: spacing.x1
+    fontWeight: '800'
+  },
+  drawerCloseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   drawerItem: {
     backgroundColor: '#15335f',

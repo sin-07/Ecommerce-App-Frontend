@@ -33,7 +33,7 @@ export const PROMO_SLIDES: PromoSlide[] = [
     subtitle: 'Coca-Cola, Pepsi, Sprite, energy drinks and more.',
     buttonLabel: 'Explore Beverages',
     bg: '#0B1220',
-    accent: '#38BDF8',
+    accent: '#60A5FA',
     category: 'Beverages',
     icon: 'cup-water'
   },
@@ -55,7 +55,7 @@ export const PROMO_SLIDES: PromoSlide[] = [
     subtitle: 'Competitive wholesale pricing for commercial buyers.',
     buttonLabel: 'Explore Wholesale',
     bg: '#0F172A',
-    accent: '#818CF8',
+    accent: '#3B82F6',
     category: 'Existing Products',
     icon: 'cube-outline'
   },
@@ -65,8 +65,8 @@ export const PROMO_SLIDES: PromoSlide[] = [
     title: 'Reliable Bulk Dispatch',
     subtitle: 'Smooth fulfillment for eligible wholesale orders.',
     buttonLabel: 'View Products',
-    bg: '#062E25',
-    accent: '#34D399',
+    bg: '#0F172A',
+    accent: '#F97316',
     category: '',
     icon: 'truck-fast-outline'
   }

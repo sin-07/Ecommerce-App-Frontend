@@ -388,8 +388,8 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
 
               {/* Total Spend */}
               <View style={styles.statCard}>
-                <View style={[styles.statIconCircle, { backgroundColor: '#F5F3FF' }]}>
-                  <MaterialCommunityIcons name="currency-inr" size={20} color="#7C3AED" />
+                <View style={[styles.statIconCircle, { backgroundColor: colors.primaryLight }]}>
+                  <MaterialCommunityIcons name="currency-inr" size={20} color={colors.primary} />
                 </View>
                 <Text style={[styles.statNumber, { color: colors.navy }]}>
                   {formatINR(stats?.totalSpend || 0)}

@@ -88,7 +88,7 @@ export const WishlistScreen: React.FC<Props> = ({ navigation }) => {
       return (
         <View style={styles.card}>
           <Pressable
-            style={styles.imageWrap}
+            style={({ pressed }) => [styles.imageWrap, pressed && styles.imageWrapPressed]}
             onPress={() => navigation.navigate('ProductDetails', { productId: item._id, product: item })}
           >
             {imageUri ? (
@@ -105,12 +105,12 @@ export const WishlistScreen: React.FC<Props> = ({ navigation }) => {
 
             {/* LOW STOCK / OUT OF STOCK BADGE */}
             {isOutOfStock ? (
-              <View style={[styles.stockBadge, { backgroundColor: '#FEE2E2', borderColor: '#FECACA' }]}>
-                <Text style={[styles.stockBadgeText, { color: '#DC2626' }]}>OUT OF STOCK</Text>
+              <View style={[styles.stockBadge, { backgroundColor: colors.dangerSurface, borderColor: colors.dangerBorder }]}>
+                <Text style={[styles.stockBadgeText, { color: colors.danger }]}>OUT OF STOCK</Text>
               </View>
             ) : isLowStock ? (
-              <View style={[styles.stockBadge, { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' }]}>
-                <Text style={[styles.stockBadgeText, { color: '#D97706' }]}>ONLY {item.stock} LEFT</Text>
+              <View style={[styles.stockBadge, { backgroundColor: colors.warningSurface, borderColor: colors.warningBorder }]}>
+                <Text style={[styles.stockBadgeText, { color: colors.accent }]}>ONLY {item.stock} LEFT</Text>
               </View>
             ) : null}
           </Pressable>
@@ -346,6 +346,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: 'hidden',
     position: 'relative'
+  },
+  imageWrapPressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.98 }]
   },
   image: {
     width: '100%',

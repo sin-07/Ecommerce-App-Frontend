@@ -2,6 +2,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -31,6 +32,40 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const updatePasswordFromMaskedInput = (newText: string, currentPassword: string): string => {
+  if (!newText) return '';
+  const oldMask = '●'.repeat(currentPassword.length);
+  if (newText === oldMask) return currentPassword;
+  if (newText.startsWith(oldMask)) {
+    return currentPassword + newText.slice(oldMask.length);
+  }
+  if (oldMask.startsWith(newText)) {
+    return currentPassword.slice(0, newText.length);
+  }
+  let prefixLen = 0;
+  while (
+    prefixLen < oldMask.length &&
+    prefixLen < newText.length &&
+    oldMask[prefixLen] === newText[prefixLen]
+  ) {
+    prefixLen++;
+  }
+  let oldSuffixLen = 0;
+  let newSuffixLen = 0;
+  while (
+    oldSuffixLen < oldMask.length - prefixLen &&
+    newSuffixLen < newText.length - prefixLen &&
+    oldMask[oldMask.length - 1 - oldSuffixLen] === newText[newText.length - 1 - newSuffixLen]
+  ) {
+    oldSuffixLen++;
+    newSuffixLen++;
+  }
+  const inserted = newText.slice(prefixLen, newText.length - newSuffixLen);
+  const before = currentPassword.slice(0, prefixLen);
+  const after = currentPassword.slice(currentPassword.length - oldSuffixLen);
+  return before + inserted + after;
+};
+
 export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
   const { loading, error, pendingAction } = useAppSelector((state) => state.auth);
@@ -45,6 +80,16 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [developerNoteVisible, setDeveloperNoteVisible] = useState(false);
 
   const passwordInputRef = useRef<NativeTextInput | null>(null);
+  const emailIconScale = useRef(new Animated.Value(1)).current;
+  const passwordIconScale = useRef(new Animated.Value(1)).current;
+  const eyeScale = useRef(new Animated.Value(1)).current;
+
+  const animateKeystroke = (scaleVal: Animated.Value) => {
+    Animated.sequence([
+      Animated.timing(scaleVal, { toValue: 1.15, duration: 60, useNativeDriver: true }),
+      Animated.spring(scaleVal, { toValue: 1, friction: 5, tension: 160, useNativeDriver: true })
+    ]).start();
+  };
 
   const handleLogin = async () => {
     if (signingIn || loading) return;
@@ -209,11 +254,13 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 Boolean(displayError) && styles.inputError
               ]}
             >
-              <MaterialCommunityIcons
-                name="email-outline"
-                size={20}
-                color={emailFocused ? colors.primary : colors.textMuted}
-              />
+              <Animated.View style={{ transform: [{ scale: emailIconScale }] }}>
+                <MaterialCommunityIcons
+                  name="email-outline"
+                  size={20}
+                  color={emailFocused ? colors.primary : colors.textMuted}
+                />
+              </Animated.View>
               <NativeTextInput
                 style={styles.textInput}
                 placeholder="name@business.com"
@@ -221,8 +268,9 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 value={email}
                 onChangeText={(text) => {
                   setEmail(text);
-                  setValidationError('');
-                  dispatch(clearAuthError());
+                  animateKeystroke(emailIconScale);
+                  if (validationError) setValidationError('');
+                  if (error) dispatch(clearAuthError());
                 }}
                 onFocus={() => setEmailFocused(true)}
                 onBlur={() => setEmailFocused(false)}
@@ -251,40 +299,60 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 Boolean(displayError) && styles.inputError
               ]}
             >
-              <MaterialCommunityIcons
-                name="lock-outline"
-                size={20}
-                color={passwordFocused ? colors.primary : colors.textMuted}
-              />
+              <Animated.View style={{ transform: [{ scale: passwordIconScale }] }}>
+                <MaterialCommunityIcons
+                  name="lock-outline"
+                  size={20}
+                  color={passwordFocused ? colors.primary : colors.textMuted}
+                />
+              </Animated.View>
               <NativeTextInput
                 ref={passwordInputRef}
-                style={[styles.textInput, { flex: 1 }]}
+                style={[
+                  styles.textInput,
+                  { flex: 1 },
+                  !showPassword && password.length > 0 && styles.passwordMaskedText
+                ]}
                 placeholder="Enter password"
                 placeholderTextColor={colors.textMuted}
-                value={password}
+                value={showPassword ? password : '●'.repeat(password.length)}
                 onChangeText={(text) => {
-                  setPassword(text);
-                  setValidationError('');
-                  dispatch(clearAuthError());
+                  const updated = showPassword
+                    ? text
+                    : updatePasswordFromMaskedInput(text, password);
+                  setPassword(updated);
+                  animateKeystroke(passwordIconScale);
+                  if (validationError) setValidationError('');
+                  if (error) dispatch(clearAuthError());
                 }}
                 onFocus={() => setPasswordFocused(true)}
                 onBlur={() => setPasswordFocused(false)}
-                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
                 returnKeyType="done"
                 onSubmitEditing={handleLogin}
                 accessibilityLabel="Password input"
               />
               <Pressable
-                onPress={() => setShowPassword((prev) => !prev)}
+                onPress={() => {
+                  Animated.sequence([
+                    Animated.timing(eyeScale, { toValue: 0.7, duration: 50, useNativeDriver: true }),
+                    Animated.spring(eyeScale, { toValue: 1, friction: 4, tension: 140, useNativeDriver: true })
+                  ]).start();
+                  setShowPassword((prev) => !prev);
+                }}
                 hitSlop={8}
                 style={styles.eyeButton}
                 accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
               >
-                <MaterialCommunityIcons
-                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                  size={20}
-                  color={colors.textSecondary}
-                />
+                <Animated.View style={{ transform: [{ scale: eyeScale }] }}>
+                  <MaterialCommunityIcons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color={colors.textSecondary}
+                  />
+                </Animated.View>
               </Pressable>
             </View>
           </View>
@@ -472,7 +540,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.border,
     paddingHorizontal: 14,
-    minHeight: 52,
+    height: 56,
+    minHeight: 56,
+    maxHeight: 56,
     gap: 10
   },
   inputFocused: {
@@ -485,9 +555,15 @@ const styles = StyleSheet.create({
   },
   textInput: {
     flex: 1,
+    height: '100%',
     fontSize: 14.5,
     color: colors.text,
-    paddingVertical: 0
+    paddingVertical: 0,
+    textAlignVertical: 'center'
+  },
+  passwordMaskedText: {
+    letterSpacing: 3,
+    fontSize: 14
   },
   eyeButton: {
     padding: 4

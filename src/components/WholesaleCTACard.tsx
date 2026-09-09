@@ -16,7 +16,7 @@ export const WholesaleCTACard: React.FC<Props> = React.memo(({ onPress }) => {
         <View style={styles.content}>
           <View style={styles.badgeRow}>
             <View style={styles.tag}>
-              <MaterialCommunityIcons name="shield-check-outline" size={13} color="#38BDF8" />
+              <MaterialCommunityIcons name="shield-check-outline" size={13} color="#60A5FA" />
               <Text style={styles.tagText}>VERIFIED WHOLESALE SUPPLY</Text>
             </View>
           </View>
@@ -79,17 +79,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(56, 189, 248, 0.12)',
+    backgroundColor: 'rgba(96, 165, 250, 0.12)',
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.3)'
+    borderColor: 'rgba(96, 165, 250, 0.3)'
   },
   tagText: {
     fontSize: 9.5,
     fontWeight: '800',
-    color: '#38BDF8',
+    color: '#60A5FA',
     letterSpacing: 0.5
   },
   title: {

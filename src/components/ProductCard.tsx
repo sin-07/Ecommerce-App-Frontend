@@ -46,15 +46,15 @@ const getCategoryBadgeTone = (category: string) => {
   }
   if (cat.includes('bev') || cat.includes('drink') || cat.includes('soda') || cat.includes('juice')) {
     return {
-      bg: '#E0F2FE',
-      text: '#0369A1',
-      border: '#BAE6FD'
+      bg: colors.infoSurface,
+      text: colors.primary,
+      border: colors.infoBorder
     };
   }
   return {
-    bg: '#F1F5F9',
-    text: '#475569',
-    border: '#E2E8F0'
+    bg: colors.cardAlt,
+    text: colors.textSecondary,
+    border: colors.border
   };
 };
 
@@ -171,19 +171,19 @@ const ProductCardBase: React.FC<Props> = ({
           style={[
             styles.stockBadge,
             isUnavailable
-              ? { backgroundColor: '#F1F5F9', borderColor: '#CBD5E1' }
+              ? { backgroundColor: colors.cardAlt, borderColor: colors.border }
               : { backgroundColor: stockTone.backgroundColor, borderColor: stockTone.borderColor }
           ]}
         >
           <Feather
             name={isUnavailable ? 'slash' : isOutOfStock ? 'x-circle' : isLowStock ? 'alert-circle' : 'check-circle'}
             size={9.5}
-            color={isUnavailable ? '#64748B' : stockTone.iconColor}
+            color={isUnavailable ? colors.textTertiary : stockTone.iconColor}
           />
           <Text
             style={[
               styles.stockBadgeText,
-              { color: isUnavailable ? '#64748B' : stockTone.textColor }
+              { color: isUnavailable ? colors.textTertiary : stockTone.textColor }
             ]}
           >
             {isUnavailable ? 'Unavailable' : isOutOfStock ? 'Out of stock' : isLowStock ? 'Low stock' : 'In stock'}
@@ -521,13 +521,13 @@ const styles = StyleSheet.create({
   },
   discountBadge: {
     marginLeft: 4,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: colors.successSurface,
     paddingHorizontal: 4.5,
     paddingVertical: 1,
     borderRadius: 4
   },
   discountText: {
-    color: '#15803D',
+    color: colors.success,
     fontSize: 9,
     fontWeight: '800'
   },

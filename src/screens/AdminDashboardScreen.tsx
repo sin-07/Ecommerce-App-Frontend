@@ -111,15 +111,16 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
     haptics.lightImpact();
     setDrawerOpen(true);
     Animated.parallel([
-      Animated.spring(drawerAnim, {
+      Animated.timing(drawerAnim, {
         toValue: 0,
-        useNativeDriver: true,
-        speed: 26,
-        bounciness: 0
+        duration: 360,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true
       }),
       Animated.timing(overlayAnim, {
         toValue: 1,
-        duration: 200,
+        duration: 340,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
         useNativeDriver: true
       })
     ]).start();
@@ -129,12 +130,14 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
     Animated.parallel([
       Animated.timing(drawerAnim, {
         toValue: -DRAWER_WIDTH,
-        duration: 180,
+        duration: 300,
+        easing: Easing.bezier(0.32, 0, 0.67, 0),
         useNativeDriver: true
       }),
       Animated.timing(overlayAnim, {
         toValue: 0,
-        duration: 160,
+        duration: 280,
+        easing: Easing.in(Easing.quad),
         useNativeDriver: true
       })
     ]).start(() => setDrawerOpen(false));
@@ -335,7 +338,7 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       case 'dispatched':
         return { bg: colors.infoSurface, border: colors.infoBorder, text: colors.primary, label: 'Dispatched' };
       case 'packed':
-        return { bg: '#E0E7FF', border: '#C7D2FE', text: '#4338CA', label: 'Packed' };
+        return { bg: colors.infoSurface, border: colors.infoBorder, text: colors.primary, label: 'Packed' };
       case 'cancelled':
         return { bg: colors.dangerSurface, border: colors.dangerBorder, text: colors.danger, label: 'Cancelled' };
       default:
@@ -530,7 +533,7 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
               {/* 1. GROSS REVENUE */}
               <View style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <View style={styles.kpiCardHeader}>
-                  <View style={[styles.kpiIconCircle, { backgroundColor: '#E0F2FE' }]}>
+                  <View style={[styles.kpiIconCircle, { backgroundColor: colors.infoSurface }]}>
                     <MaterialCommunityIcons name="cash-multiple" size={20} color={colors.primary} />
                   </View>
                   <View style={[styles.kpiTrendBadge, { backgroundColor: colors.successSurface }]}>

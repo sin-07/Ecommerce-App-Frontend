@@ -6,11 +6,13 @@ export const lightColors = {
   primary: '#1D4ED8',
   primaryPressed: '#1E40AF',
   primaryLight: '#EFF6FF',
-  accent: '#0284C7',
+  accent: '#D97706',
+  accentDark: '#B45309',
   citrus: '#F59E0B',
   success: '#10B981',
   text: '#0F172A',
   textSecondary: '#475569',
+  textTertiary: '#64748B',
   textMuted: '#94A3B8',
   danger: '#EF4444',
   border: '#E2E8F0',
@@ -24,13 +26,15 @@ export const lightColors = {
   warningBorder: '#FDE68A',
   dangerSurface: '#FEF2F2',
   dangerBorder: '#FECACA',
+  skeleton: '#E2E8F0',
+  skeletonLight: '#EEF2F6',
   darkHero: '#0B1220',
   eggAccent: '#D97706',
   eggSurface: '#FEF3C7',
   eggBorder: '#FDE68A',
-  bevAccent: '#0284C7',
-  bevSurface: '#E0F2FE',
-  bevBorder: '#BAE6FD',
+  bevAccent: '#1D4ED8',
+  bevSurface: '#EFF6FF',
+  bevBorder: '#BFDBFE',
   wholesaleAccent: '#475569',
   wholesaleSurface: '#F1F5F9',
   wholesaleBorder: '#E2E8F0'
@@ -104,5 +108,7 @@ export const shadows = {
 export const animation = {
   fast: 160,
   normal: 240,
-  relaxed: 320
+  relaxed: 320,
+  drawerOpen: 360,
+  drawerClose: 300
 } as const;

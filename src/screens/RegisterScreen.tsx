@@ -40,6 +40,40 @@ const maskEmail = (value: string) => {
   return `${name.slice(0, 2)}${'•'.repeat(Math.max(1, Math.min(4, name.length - 2)))}@${domain}`;
 };
 
+const updatePasswordFromMaskedInput = (newText: string, currentPassword: string): string => {
+  if (!newText) return '';
+  const oldMask = '●'.repeat(currentPassword.length);
+  if (newText === oldMask) return currentPassword;
+  if (newText.startsWith(oldMask)) {
+    return currentPassword + newText.slice(oldMask.length);
+  }
+  if (oldMask.startsWith(newText)) {
+    return currentPassword.slice(0, newText.length);
+  }
+  let prefixLen = 0;
+  while (
+    prefixLen < oldMask.length &&
+    prefixLen < newText.length &&
+    oldMask[prefixLen] === newText[prefixLen]
+  ) {
+    prefixLen++;
+  }
+  let oldSuffixLen = 0;
+  let newSuffixLen = 0;
+  while (
+    oldSuffixLen < oldMask.length - prefixLen &&
+    newSuffixLen < newText.length - prefixLen &&
+    oldMask[oldMask.length - 1 - oldSuffixLen] === newText[newText.length - 1 - newSuffixLen]
+  ) {
+    oldSuffixLen++;
+    newSuffixLen++;
+  }
+  const inserted = newText.slice(prefixLen, newText.length - newSuffixLen);
+  const before = currentPassword.slice(0, prefixLen);
+  const after = currentPassword.slice(currentPassword.length - oldSuffixLen);
+  return before + inserted + after;
+};
+
 export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
   const { loading, pendingAction } = useAppSelector((state) => state.auth);
@@ -75,6 +109,19 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const otpRequestLock = useRef(false);
   const submitLock = useRef(false);
 
+  const emailIconScale = useRef(new Animated.Value(1)).current;
+  const passwordIconScale = useRef(new Animated.Value(1)).current;
+  const confirmPasswordIconScale = useRef(new Animated.Value(1)).current;
+  const eyeScale = useRef(new Animated.Value(1)).current;
+  const confirmEyeScale = useRef(new Animated.Value(1)).current;
+
+  const animateKeystroke = (scaleVal: Animated.Value) => {
+    Animated.sequence([
+      Animated.timing(scaleVal, { toValue: 1.15, duration: 60, useNativeDriver: true }),
+      Animated.spring(scaleVal, { toValue: 1, friction: 5, tension: 160, useNativeDriver: true })
+    ]).start();
+  };
+
   useEffect(() => {
     Animated.timing(entrance, {
       toValue: 1,
@@ -100,11 +147,12 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
 
   const handleEmailChange = (val: string) => {
     setEmail(val);
-    setOtpSent(false);
-    setOtpVerified(false);
-    setOtp('');
-    setSeconds(0);
-    setFieldErrors((curr) => ({ ...curr, email: '' }));
+    animateKeystroke(emailIconScale);
+    if (otpSent) setOtpSent(false);
+    if (otpVerified) setOtpVerified(false);
+    if (otp) setOtp('');
+    if (seconds) setSeconds(0);
+    if (fieldErrors.email) setFieldErrors((curr) => ({ ...curr, email: '' }));
   };
 
   // Inline Validator for specific fields
@@ -481,17 +529,19 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   otpVerified && styles.inputVerified
                 ]}
               >
-                <MaterialCommunityIcons
-                  name="email-outline"
-                  size={20}
-                  color={
-                    otpVerified
-                      ? colors.success
-                      : focusedField === 'email'
-                      ? colors.primary
-                      : colors.textMuted
-                  }
-                />
+                <Animated.View style={{ transform: [{ scale: emailIconScale }] }}>
+                  <MaterialCommunityIcons
+                    name="email-outline"
+                    size={20}
+                    color={
+                      otpVerified
+                        ? colors.success
+                        : focusedField === 'email'
+                        ? colors.primary
+                        : colors.textMuted
+                    }
+                  />
+                </Animated.View>
                 <NativeTextInput
                   style={[styles.input, { flex: 1 }]}
                   placeholder="buyer@business.com"
@@ -640,21 +690,33 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   Boolean(fieldErrors.password) && styles.inputError
                 ]}
               >
-                <MaterialCommunityIcons
-                  name="lock-outline"
-                  size={20}
-                  color={focusedField === 'password' ? colors.primary : colors.textMuted}
-                />
+                <Animated.View style={{ transform: [{ scale: passwordIconScale }] }}>
+                  <MaterialCommunityIcons
+                    name="lock-outline"
+                    size={20}
+                    color={focusedField === 'password' ? colors.primary : colors.textMuted}
+                  />
+                </Animated.View>
                 <NativeTextInput
-                  style={[styles.input, { flex: 1 }]}
+                  style={[
+                    styles.input,
+                    { flex: 1 },
+                    !showPassword && password.length > 0 && styles.passwordMaskedText
+                  ]}
                   placeholder="Min. 6 characters"
                   placeholderTextColor={colors.textMuted}
-                  value={password}
+                  value={showPassword ? password : '●'.repeat(password.length)}
                   onChangeText={(v) => {
-                    setPassword(v);
-                    if (fieldErrors.password) validateField('password', v);
+                    const updated = showPassword
+                      ? v
+                      : updatePasswordFromMaskedInput(v, password);
+                    setPassword(updated);
+                    animateKeystroke(passwordIconScale);
+                    if (fieldErrors.password) validateField('password', updated);
                   }}
-                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  spellCheck={false}
                   onFocus={() => {
                     setFocusedField('password');
                     scrollToInput(420);
@@ -666,15 +728,23 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   accessibilityLabel="Password"
                 />
                 <Pressable
-                  onPress={() => setShowPassword((prev) => !prev)}
+                  onPress={() => {
+                    Animated.sequence([
+                      Animated.timing(eyeScale, { toValue: 0.7, duration: 50, useNativeDriver: true }),
+                      Animated.spring(eyeScale, { toValue: 1, friction: 4, tension: 140, useNativeDriver: true })
+                    ]).start();
+                    setShowPassword((prev) => !prev);
+                  }}
                   hitSlop={8}
                   style={styles.eyeBtn}
                 >
-                  <MaterialCommunityIcons
-                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                    size={20}
-                    color={colors.textSecondary}
-                  />
+                  <Animated.View style={{ transform: [{ scale: eyeScale }] }}>
+                    <MaterialCommunityIcons
+                      name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                      size={20}
+                      color={colors.textSecondary}
+                    />
+                  </Animated.View>
                 </Pressable>
               </View>
               {fieldErrors.password ? (
@@ -695,27 +765,39 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   passwordChecks.match && styles.inputVerified
                 ]}
               >
-                <MaterialCommunityIcons
-                  name="lock-check-outline"
-                  size={20}
-                  color={
-                    passwordChecks.match
-                      ? colors.success
-                      : focusedField === 'confirmPassword'
-                      ? colors.primary
-                      : colors.textMuted
-                  }
-                />
+                <Animated.View style={{ transform: [{ scale: confirmPasswordIconScale }] }}>
+                  <MaterialCommunityIcons
+                    name="lock-check-outline"
+                    size={20}
+                    color={
+                      passwordChecks.match
+                        ? colors.success
+                        : focusedField === 'confirmPassword'
+                        ? colors.primary
+                        : colors.textMuted
+                    }
+                  />
+                </Animated.View>
                 <NativeTextInput
-                  style={[styles.input, { flex: 1 }]}
+                  style={[
+                    styles.input,
+                    { flex: 1 },
+                    !showConfirmPassword && confirmPassword.length > 0 && styles.passwordMaskedText
+                  ]}
                   placeholder="Re-enter password to confirm"
                   placeholderTextColor={colors.textMuted}
-                  value={confirmPassword}
+                  value={showConfirmPassword ? confirmPassword : '●'.repeat(confirmPassword.length)}
                   onChangeText={(v) => {
-                    setConfirmPassword(v);
-                    if (fieldErrors.confirmPassword) validateField('confirmPassword', v);
+                    const updated = showConfirmPassword
+                      ? v
+                      : updatePasswordFromMaskedInput(v, confirmPassword);
+                    setConfirmPassword(updated);
+                    animateKeystroke(confirmPasswordIconScale);
+                    if (fieldErrors.confirmPassword) validateField('confirmPassword', updated);
                   }}
-                  secureTextEntry={!showConfirmPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  spellCheck={false}
                   onFocus={() => {
                     setFocusedField('confirmPassword');
                     scrollToInput(480);
@@ -727,15 +809,23 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                   accessibilityLabel="Confirm password"
                 />
                 <Pressable
-                  onPress={() => setShowConfirmPassword((prev) => !prev)}
+                  onPress={() => {
+                    Animated.sequence([
+                      Animated.timing(confirmEyeScale, { toValue: 0.7, duration: 50, useNativeDriver: true }),
+                      Animated.spring(confirmEyeScale, { toValue: 1, friction: 4, tension: 140, useNativeDriver: true })
+                    ]).start();
+                    setShowConfirmPassword((prev) => !prev);
+                  }}
                   hitSlop={8}
                   style={styles.eyeBtn}
                 >
-                  <MaterialCommunityIcons
-                    name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
-                    size={20}
-                    color={colors.textSecondary}
-                  />
+                  <Animated.View style={{ transform: [{ scale: confirmEyeScale }] }}>
+                    <MaterialCommunityIcons
+                      name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
+                      size={20}
+                      color={colors.textSecondary}
+                    />
+                  </Animated.View>
                 </Pressable>
               </View>
               {fieldErrors.confirmPassword ? (
@@ -907,7 +997,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.md,
     paddingHorizontal: 13,
-    minHeight: 48,
+    height: 56,
+    minHeight: 56,
+    maxHeight: 56,
     gap: 9
   },
   inputFocused: {
@@ -924,10 +1016,12 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    height: '100%',
     color: colors.text,
     fontSize: 14,
     fontWeight: '600',
-    paddingVertical: 10
+    paddingVertical: 0,
+    textAlignVertical: 'center'
   },
   errorText: {
     color: colors.danger,
@@ -1014,6 +1108,10 @@ const styles = StyleSheet.create({
   },
   eyeBtn: {
     padding: 4
+  },
+  passwordMaskedText: {
+    letterSpacing: 3,
+    fontSize: 14
   },
   submitBtn: {
     backgroundColor: colors.primary,

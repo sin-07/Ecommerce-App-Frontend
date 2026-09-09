@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
     padding: 20
   },
   backdropPress: {
-    ...StyleSheet.absoluteFillObject
+    ...StyleSheet.absoluteFill
   },
   card: {
     width: '100%',

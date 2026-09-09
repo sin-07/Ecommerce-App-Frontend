@@ -218,7 +218,7 @@ export const ToastHost: React.FC = () => {
 
 const styles = StyleSheet.create({
   hostOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 999999,
@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
     padding: 20
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(15, 23, 42, 0.35)'
   },
   toastCard: {

@@ -36,9 +36,9 @@ const CATEGORIES_DATA: CategoryCardData[] = [
     subtitle: 'Packaged & Bottled Beverages',
     description: 'Direct factory soda crates, packaged juices & energy drinks',
     icon: 'cup-water',
-    accent: '#0284C7',
-    bgLight: '#F0F9FF',
-    borderLight: '#BAE6FD',
+    accent: '#1D4ED8',
+    bgLight: '#EFF6FF',
+    borderLight: '#BFDBFE',
     pillText: 'DIRECT FACTORY'
   },
   {

@@ -1799,10 +1799,10 @@ const styles = StyleSheet.create({
     fontWeight: '700'
   },
   confirmedAddressCard: {
-    backgroundColor: '#F0FDF4',
+    backgroundColor: colors.successSurface,
     borderRadius: radius.lg,
     borderWidth: 1.5,
-    borderColor: '#BBF7D0',
+    borderColor: colors.successBorder,
     padding: 14,
     marginVertical: 2
   },
@@ -1818,22 +1818,22 @@ const styles = StyleSheet.create({
     marginBottom: 4
   },
   confirmedRecipientName: {
-    color: '#14532D',
+    color: colors.navy,
     fontSize: 14.5,
     fontWeight: '900'
   },
   confirmedPhone: {
-    color: '#15803D',
+    color: colors.success,
     fontSize: 12.5,
     fontWeight: '700'
   },
   confirmedAddressText: {
-    color: '#166534',
+    color: colors.textSecondary,
     fontSize: 12.5,
     lineHeight: 18
   },
   confirmedCityPin: {
-    color: '#15803D',
+    color: colors.textSecondary,
     fontSize: 12,
     fontWeight: '600',
     marginTop: 2
@@ -1841,13 +1841,13 @@ const styles = StyleSheet.create({
   confirmedChangeBtn: {
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: '#86EFAC',
+    borderColor: colors.successBorder,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radius.sm
   },
   confirmedChangeBtnText: {
-    color: '#15803D',
+    color: colors.success,
     fontSize: 11.5,
     fontWeight: '800'
   },

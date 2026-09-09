@@ -841,7 +841,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.cardAlt
   },
   imageLoadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: colors.cardAlt,
     alignItems: 'center',
     justifyContent: 'center',

@@ -43,7 +43,7 @@ const getNotificationStyle = (type: string) => {
     case 'stock':
       return { icon: 'alert-circle-outline' as const, bg: '#FEF2F2', color: colors.danger };
     case 'reorder':
-      return { icon: 'refresh' as const, bg: '#FAF5FF', color: '#9333EA' };
+      return { icon: 'refresh' as const, bg: '#EFF6FF', color: colors.primary };
     default:
       return { icon: 'bell-outline' as const, bg: colors.cardAlt, color: colors.textSecondary };
   }

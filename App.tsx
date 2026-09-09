@@ -44,7 +44,7 @@ const ThemedApp: React.FC = () => {
   return (
     <PaperProvider theme={paperTheme}>
       <BottomSheetModalProvider>
-        <StatusBar style="dark" backgroundColor={colors.bg} />
+        <StatusBar style="dark" />
         <OfflineBanner />
         <NotificationBootstrap />
         <RootNavigator />

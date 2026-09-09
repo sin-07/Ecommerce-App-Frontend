@@ -94,19 +94,19 @@ const styles = StyleSheet.create({
     width: 120,
     height: 16,
     borderRadius: radius.xs,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   dateLine: {
     width: 90,
     height: 12,
     borderRadius: radius.xs,
-    backgroundColor: '#F1F5F9'
+    backgroundColor: colors.skeletonLight
   },
   statusBadge: {
     width: 80,
     height: 24,
     borderRadius: radius.pill,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   divider: {
     height: 1,
@@ -121,7 +121,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   buyerTextWrap: {
     flex: 1,
@@ -131,13 +131,13 @@ const styles = StyleSheet.create({
     width: '60%',
     height: 14,
     borderRadius: radius.xs,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   buyerSubLine: {
     width: '40%',
     height: 11,
     borderRadius: radius.xs,
-    backgroundColor: '#F1F5F9'
+    backgroundColor: colors.skeletonLight
   },
   itemsBox: {
     backgroundColor: colors.bg,
@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: radius.sm,
-    backgroundColor: '#CBD5E1'
+    backgroundColor: colors.skeleton
   },
   itemInfo: {
     flex: 1,
@@ -165,19 +165,19 @@ const styles = StyleSheet.create({
     width: '70%',
     height: 13,
     borderRadius: radius.xs,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   itemQtyLine: {
     width: '45%',
     height: 11,
     borderRadius: radius.xs,
-    backgroundColor: '#F1F5F9'
+    backgroundColor: colors.skeletonLight
   },
   itemPriceLine: {
     width: 60,
     height: 14,
     borderRadius: radius.xs,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   paymentBox: {
     backgroundColor: colors.bg,
@@ -196,17 +196,17 @@ const styles = StyleSheet.create({
     width: 80,
     height: 12,
     borderRadius: radius.xs,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   paymentValLine: {
     width: 60,
     height: 12,
     borderRadius: radius.xs,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   actionBtn: {
     height: 42,
     borderRadius: radius.md,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   }
 });

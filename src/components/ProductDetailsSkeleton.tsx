@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 240,
     borderRadius: radius.xl,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: colors.skeleton,
     ...shadows.card
   },
   card: {
@@ -94,25 +94,25 @@ const styles = StyleSheet.create({
     width: 80,
     height: 20,
     borderRadius: radius.pill,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   packPill: {
     width: 50,
     height: 16,
     borderRadius: radius.pill,
-    backgroundColor: '#EEF2F6'
+    backgroundColor: colors.skeletonLight
   },
   titleLine1: {
     width: '95%',
     height: 18,
     borderRadius: 4,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   titleLine2: {
     width: '65%',
     height: 18,
     borderRadius: 4,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   priceRow: {
     flexDirection: 'row',
@@ -124,13 +124,13 @@ const styles = StyleSheet.create({
     width: 100,
     height: 24,
     borderRadius: 4,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   discountPill: {
     width: 60,
     height: 18,
     borderRadius: 4,
-    backgroundColor: '#DCFCE7'
+    backgroundColor: colors.successSurface
   },
   moqBox: {
     width: '100%',
@@ -144,20 +144,20 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 12,
     borderRadius: 3,
-    backgroundColor: '#EEF2F6',
+    backgroundColor: colors.skeletonLight,
     marginTop: 4
   },
   descLine2: {
     width: '90%',
     height: 12,
     borderRadius: 3,
-    backgroundColor: '#EEF2F6'
+    backgroundColor: colors.skeletonLight
   },
   descLine3: {
     width: '70%',
     height: 12,
     borderRadius: 3,
-    backgroundColor: '#EEF2F6'
+    backgroundColor: colors.skeletonLight
   },
   bottomBar: {
     position: 'absolute',
@@ -177,12 +177,12 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 46,
     borderRadius: radius.md,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   },
   actionBtn: {
     flex: 1.5,
     height: 46,
     borderRadius: radius.md,
-    backgroundColor: '#E2E8F0'
+    backgroundColor: colors.skeleton
   }
 });

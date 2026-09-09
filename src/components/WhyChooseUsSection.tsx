@@ -34,16 +34,16 @@ const BENEFITS: BenefitItem[] = [
     title: 'Fast Dispatch',
     description: 'Rapid fulfillment and scheduled same-day delivery on qualifying orders.',
     icon: 'truck-delivery-outline',
-    accent: '#0284C7',
-    bgLight: '#F0F9FF'
+    accent: '#1D4ED8',
+    bgLight: '#EFF6FF'
   },
   {
     id: 'support',
     title: 'Business Support',
     description: 'Dedicated trade account support, automated invoicing, and hassle-free reorders.',
     icon: 'headset',
-    accent: '#10B981',
-    bgLight: '#ECFDF5'
+    accent: '#D97706',
+    bgLight: '#FFFBEB'
   }
 ];
 

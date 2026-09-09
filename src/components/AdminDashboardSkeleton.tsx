@@ -19,8 +19,8 @@ export const AdminDashboardSkeleton: React.FC = React.memo(() => {
     return () => loop.stop();
   }, [opacity]);
 
-  const shimmerColor = '#E2E8F0';
-  const shimmerLight = '#F1F5F9';
+  const shimmerColor = colors.skeleton;
+  const shimmerLight = colors.skeletonLight;
 
   return (
     <Animated.View style={[styles.container, { opacity }]}>

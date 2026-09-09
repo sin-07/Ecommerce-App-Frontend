@@ -211,7 +211,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#0F172A'
   },
   card: {

@@ -72,7 +72,7 @@ const statusTone = (status: string) => {
       return { bg: '#FEF2F2', border: '#FECACA', text: '#B91C1C' };
     case 'shipped':
     case 'dispatched':
-      return { bg: '#E0F2FE', border: '#BAE6FD', text: '#0284C7' };
+      return { bg: colors.infoSurface, border: colors.infoBorder, text: colors.primary };
     case 'packed':
     case 'confirmed':
       return { bg: '#EFF6FF', border: '#BFDBFE', text: '#1D4ED8' };
@@ -100,8 +100,8 @@ const getOrderCardTint = (
 ) => {
   if (isCancelled) {
     return {
-      bg: '#F9FAFB',
-      border: '#E5E7EB'
+      bg: colors.bg,
+      border: colors.border
     };
   }
 
@@ -111,31 +111,31 @@ const getOrderCardTint = (
   // 1. DELIVERED + PAID -> subtle GREEN
   if (isDelivered && isPaid) {
     return {
-      bg: '#F0FDF4',
-      border: '#BBF7D0'
+      bg: colors.successSurface,
+      border: colors.successBorder
     };
   }
 
   // 2. DELIVERED + NOT PAID -> subtle ORANGE / AMBER ("Delivered, payment still pending")
   if (isDelivered && !isPaid) {
     return {
-      bg: '#FFF8E7',
-      border: '#FDE68A'
+      bg: colors.warningSurface,
+      border: colors.warningBorder
     };
   }
 
   // 3. NOT DELIVERED + NOT PAID -> subtle RED ("In transit / pending, payment pending")
   if (!isDelivered && !isPaid) {
     return {
-      bg: '#FFF5F5',
-      border: '#FECACA'
+      bg: colors.dangerSurface,
+      border: colors.dangerBorder
     };
   }
 
   // 4. OTHER STATES (e.g. Not Delivered + Prepaid / Paid) -> standard clean card
   return {
-    bg: '#FFFFFF',
-    border: '#E5E7EB'
+    bg: colors.card,
+    border: colors.border
   };
 };
 
