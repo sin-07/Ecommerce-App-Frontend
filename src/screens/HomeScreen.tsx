@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../constants/api';
+import { AnimatedHamburgerButton } from '../components/AnimatedHamburgerButton';
 import { AuthPromptAction, AuthPromptModal } from '../components/AuthPromptModal';
 import { CategoryShopCards } from '../components/CategoryShopCards';
 import { DeveloperNoteModal } from '../components/DeveloperNoteModal';
@@ -531,6 +532,16 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
             }
           ]}
         >
+          {/* TOP-LEFT ANIMATED HAMBURGER / CROSS MENU BUTTON */}
+          <AnimatedHamburgerButton
+            isOpen={drawerOpen}
+            onPress={drawerOpen ? () => closeDrawer() : openDrawer}
+            color={colors.navy}
+            activeColor={colors.primary}
+            style={styles.headerMenuBtn}
+            accessibilityLabel={drawerOpen ? 'Close sidebar menu' : 'Open sidebar menu'}
+          />
+
           {/* BRAND LOGO CONTAINER */}
           <View style={styles.logoBadge}>
             <Image source={logoSource} style={styles.logoImage} resizeMode="contain" />
@@ -585,15 +596,6 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 )}
               </TouchableOpacity>
             ) : null}
-
-            <TouchableOpacity
-              style={[styles.iconButton, drawerOpen && styles.iconButtonActive]}
-              onPress={drawerOpen ? () => closeDrawer() : openDrawer}
-              hitSlop={6}
-              accessibilityLabel="Open sidebar menu"
-            >
-              <MaterialCommunityIcons name={drawerOpen ? 'close' : 'menu'} size={21} color={drawerOpen ? colors.primary : colors.navy} />
-            </TouchableOpacity>
           </View>
         </Animated.View>
 
@@ -1329,6 +1331,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     paddingTop: 2,
     paddingRight: 2
+  },
+  headerMenuBtn: {
+    marginRight: 10
   },
   logoBadge: {
     width: 44,

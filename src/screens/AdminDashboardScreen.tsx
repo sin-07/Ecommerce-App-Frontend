@@ -23,6 +23,7 @@ import { MaterialCommunityIcons, Ionicons, Feather } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AdminAnalyticsSection } from '../components/AdminAnalyticsSection';
 import { AdminDashboardSkeleton } from '../components/AdminDashboardSkeleton';
+import { AnimatedHamburgerButton } from '../components/AnimatedHamburgerButton';
 import { AdminQuickRestockModal } from '../components/AdminQuickRestockModal';
 import { AdminUser, AdminUserManagementModal } from '../components/AdminUserManagementModal';
 import { AppButton } from '../components/AppButton';
@@ -395,14 +396,18 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
       {/* 1. TOP HEADER & BREADCRUMB */}
       <View style={[styles.topHeader, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
         <View style={styles.headerLeftRow}>
-          <TouchableOpacity
-            accessibilityLabel="Open Enterprise Sidebar Drawer"
-            style={[styles.menuBtn, { backgroundColor: '#F1F5F9' }]}
-            onPress={openDrawer}
-            hitSlop={8}
-          >
-            <MaterialCommunityIcons name="menu" size={22} color={colors.navy} />
-          </TouchableOpacity>
+          <AnimatedHamburgerButton
+            isOpen={drawerOpen}
+            onPress={drawerOpen ? closeDrawer : openDrawer}
+            color={colors.navy}
+            activeColor={colors.primary}
+            backgroundColor="#F1F5F9"
+            activeBackgroundColor="#EFF6FF"
+            borderColor="transparent"
+            activeBorderColor="#BFDBFE"
+            accessibilityLabel={drawerOpen ? 'Close Enterprise Sidebar Drawer' : 'Open Enterprise Sidebar Drawer'}
+            style={styles.menuBtn}
+          />
 
           <View style={[styles.headerLogoWrap, { borderColor: colors.border, backgroundColor: colors.card }]}>
             <Image source={logoSource} style={styles.headerLogoImg} resizeMode="contain" />

@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import { AnimatedHamburgerButton } from '../components/AnimatedHamburgerButton';
 import { AppButton } from '../components/AppButton';
 import { AppInput } from '../components/AppInput';
 import { BeverageLoader } from '../components/BeverageLoader';
@@ -434,9 +435,17 @@ export const SellerDashboardScreen: React.FC<Props> = ({ navigation, route }) =>
               <Text style={styles.heroSub}>Welcome, {user?.name || 'Seller'}</Text>
             </View>
 
-            <TouchableOpacity style={styles.menuButton} onPress={openDrawer}>
-              <MaterialCommunityIcons name="menu" size={20} color="#ffffff" />
-            </TouchableOpacity>
+            <AnimatedHamburgerButton
+              isOpen={drawerOpen}
+              onPress={drawerOpen ? closeDrawer : openDrawer}
+              color="#ffffff"
+              activeColor="#60A5FA"
+              backgroundColor="#1b3b6f"
+              activeBackgroundColor="#2563EB"
+              borderColor="transparent"
+              activeBorderColor="#60A5FA"
+              accessibilityLabel={drawerOpen ? 'Close seller menu' : 'Open seller menu'}
+            />
           </View>
 
           <Text style={styles.heroMode}>Mode: {activeSection === 'inventory' ? 'Inventory' : 'Marketplace'}</Text>

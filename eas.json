@@ -16,6 +16,9 @@
     },
     "production": {
       "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://ecommerce-app-backend-blush.vercel.app/api"
+      },
       "android": {
         "buildType": "app-bundle"
       }
