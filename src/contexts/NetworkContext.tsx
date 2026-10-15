@@ -31,25 +31,38 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setIsChecking(true);
 
     try {
-      // Light ping to health or categories endpoint with short 3.5s timeout
+      // Light ping to health endpoint with generous 7.5s timeout for slow networks
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      const timeoutId = setTimeout(() => controller.abort(), 7500);
 
       const healthUrl = `${API_BASE_URL}/health`;
-      const response = await fetch(healthUrl, {
-        method: 'GET',
-        signal: controller.signal,
-        headers: { 'Cache-Control': 'no-cache' }
-      }).catch(async () => {
-        // Fallback probe
-        return fetch(`${API_BASE_URL}/products/categories`, {
-          method: 'GET',
-          signal: controller.signal
-        });
-      });
+      let online = false;
 
-      clearTimeout(timeoutId);
-      const online = response.status >= 200 && response.status < 500;
+      try {
+        const response = await fetch(healthUrl, {
+          method: 'GET',
+          signal: controller.signal,
+          headers: { 'Cache-Control': 'no-cache' }
+        });
+        online = response.status >= 200 && response.status < 500;
+      } catch {
+        // Fallback probe with its own independent controller
+        try {
+          const fallbackController = new AbortController();
+          const fallbackTimeout = setTimeout(() => fallbackController.abort(), 5000);
+          const response = await fetch(`${API_BASE_URL}/products/categories`, {
+            method: 'GET',
+            signal: fallbackController.signal
+          });
+          clearTimeout(fallbackTimeout);
+          online = response.status >= 200 && response.status < 500;
+        } catch {
+          online = false;
+        }
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
       setIsOnline(online);
       isCheckingRef.current = false;
       setIsChecking(false);
@@ -65,10 +78,10 @@ export const NetworkProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     checkConnection();
 
-    // Periodic heartbeat check every 25 seconds
+    // Periodic heartbeat check every 60 seconds (lightweight, conserves bandwidth & connections)
     intervalRef.current = setInterval(() => {
       checkConnection();
-    }, 25000);
+    }, 60000);
 
     const handleAppStateChange = (nextAppState: AppStateStatus) => {
       if (nextAppState === 'active') {

@@ -16,6 +16,14 @@ export const OfflineBanner: React.FC = () => {
   const anim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    // If cached data is present, do not show any cached-data offline warning
+    if (hasCachedData) {
+      wasOffline.current = false;
+      setShowRestored(false);
+      anim.setValue(0);
+      return;
+    }
+
     if (!isOnline) {
       wasOffline.current = true;
       setShowRestored(false);
@@ -41,9 +49,10 @@ export const OfflineBanner: React.FC = () => {
 
       return () => clearTimeout(timer);
     }
-  }, [isOnline, anim]);
+  }, [isOnline, hasCachedData, anim]);
 
-  if (isOnline && !showRestored) return null;
+  // Do not show banner if cached data is present or if online and not showing restored banner
+  if (hasCachedData || (isOnline && !showRestored)) return null;
 
   const translateY = anim.interpolate({
     inputRange: [0, 1],
@@ -72,11 +81,7 @@ export const OfflineBanner: React.FC = () => {
         style={styles.icon}
       />
       <Text style={styles.bannerText}>
-        {isRestored
-          ? 'Back online'
-          : hasCachedData
-          ? "You're offline — showing cached data"
-          : "You're offline"}
+        {isRestored ? 'Back online' : "You're offline"}
       </Text>
     </Animated.View>
   );
