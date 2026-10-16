@@ -1,6 +1,6 @@
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAppDispatch, useAppSelector } from '../hooks/reduxHooks';
 import { restoreSession } from '../redux/slices/authSlice';
@@ -28,10 +28,13 @@ export const RootNavigator: React.FC = () => {
   const dispatch = useAppDispatch();
   const { user, restoring } = useAppSelector((state) => state.auth);
   const { colors } = useTheme();
+  const [splashFinished, setSplashFinished] = useState(false);
 
   useEffect(() => {
     dispatch(restoreSession());
   }, [dispatch]);
+
+  const showSplash = restoring || !splashFinished;
 
   const navTheme = useMemo(() => {
     return {
@@ -62,9 +65,13 @@ export const RootNavigator: React.FC = () => {
   return (
     <NavigationContainer theme={navTheme}>
       <Stack.Navigator screenOptions={screenOptions}>
-        {restoring ? <Stack.Screen name="Splash" component={SplashScreen} options={{ headerShown: false }} /> : null}
+        {showSplash ? (
+          <Stack.Screen name="Splash" options={{ headerShown: false }}>
+            {(props) => <SplashScreen {...props} onFinish={() => setSplashFinished(true)} />}
+          </Stack.Screen>
+        ) : null}
 
-        {!restoring && user?.role === 'admin' ? (
+        {!showSplash && user?.role === 'admin' ? (
           <>
             <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} options={{ headerShown: false }} />
             <Stack.Screen name="AdminProducts" component={AdminProductsScreen} options={{ headerShown: false }} />
@@ -80,7 +87,7 @@ export const RootNavigator: React.FC = () => {
           </>
         ) : null}
 
-        {!restoring && user?.role === 'seller' ? (
+        {!showSplash && user?.role === 'seller' ? (
           <>
             <Stack.Screen name="SellerDashboard" component={SellerDashboardScreen} options={{ title: 'Seller Dashboard' }} />
             <Stack.Screen name="AddProduct" component={AddProductScreen} options={{ headerShown: false }} />
@@ -94,7 +101,7 @@ export const RootNavigator: React.FC = () => {
           </>
         ) : null}
 
-        {!restoring && (!user || user?.role === 'buyer') ? (
+        {!showSplash && (!user || user?.role === 'buyer') ? (
           <>
             <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Catalog" component={CatalogScreen} options={{ headerShown: false }} />
