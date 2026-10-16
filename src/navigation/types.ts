@@ -2,6 +2,7 @@ import { Product } from '../constants/types';
 
 export type RootStackParamList = {
   Splash: undefined;
+  ForceUpdate: undefined;
   Login: undefined;
   Register: undefined;
   Home: { initialCategory?: string } | undefined;

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { toast } from '../utils/toast';
+import { getInstalledVersion, getInstalledVersionCode } from '../utils/appVersion';
 
 /**
  * AP Enterprises - Centralized API Configuration & Resilient Interceptors
@@ -114,9 +115,12 @@ export const getCleanErrorMessage = (
   return fallbackMessage;
 };
 
-// Request Interceptor: Attach bearer token if available
+// Request Interceptor: Attach bearer token and client app version headers
 api.interceptors.request.use(
   async (config) => {
+    config.headers['X-App-Version'] = getInstalledVersion();
+    config.headers['X-App-Version-Code'] = String(getInstalledVersionCode());
+
     if (!config.headers.Authorization) {
       try {
         const raw = await AsyncStorage.getItem('auth_session');

@@ -18,8 +18,10 @@ import { OrdersScreen } from '../screens/OrdersScreen';
 import { ProductDetailsScreen } from '../screens/ProductDetailsScreen';
 import { RegisterScreen } from '../screens/RegisterScreen';
 import { SellerDashboardScreen } from '../screens/SellerDashboardScreen';
+import { ForceUpdateScreen } from '../screens/ForceUpdateScreen';
 import { SplashScreen } from '../screens/SplashScreen';
 import { WishlistScreen } from '../screens/WishlistScreen';
+import { checkAppUpdate, AppUpdateStatus } from '../utils/appVersion';
 import { RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -29,12 +31,24 @@ export const RootNavigator: React.FC = () => {
   const { user, restoring } = useAppSelector((state) => state.auth);
   const { colors } = useTheme();
   const [splashFinished, setSplashFinished] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<AppUpdateStatus | null>(null);
+
+  const performVersionCheck = async () => {
+    try {
+      const res = await checkAppUpdate();
+      setUpdateStatus(res);
+    } catch {
+      // Non-fatal
+    }
+  };
 
   useEffect(() => {
     dispatch(restoreSession());
+    performVersionCheck();
   }, [dispatch]);
 
   const showSplash = restoring || !splashFinished;
+  const isForceUpdate = Boolean(updateStatus?.updateRequired);
 
   const navTheme = useMemo(() => {
     return {
@@ -69,9 +83,19 @@ export const RootNavigator: React.FC = () => {
           <Stack.Screen name="Splash" options={{ headerShown: false }}>
             {(props) => <SplashScreen {...props} onFinish={() => setSplashFinished(true)} />}
           </Stack.Screen>
+        ) : isForceUpdate ? (
+          <Stack.Screen name="ForceUpdate" options={{ headerShown: false }}>
+            {() => (
+              <ForceUpdateScreen
+                config={updateStatus?.config ?? null}
+                installedVersion={updateStatus?.installedVersion ?? '1.0.0'}
+                onRecheck={performVersionCheck}
+              />
+            )}
+          </Stack.Screen>
         ) : null}
 
-        {!showSplash && user?.role === 'admin' ? (
+        {!showSplash && !isForceUpdate && user?.role === 'admin' ? (
           <>
             <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} options={{ headerShown: false }} />
             <Stack.Screen name="AdminProducts" component={AdminProductsScreen} options={{ headerShown: false }} />
@@ -87,7 +111,7 @@ export const RootNavigator: React.FC = () => {
           </>
         ) : null}
 
-        {!showSplash && user?.role === 'seller' ? (
+        {!showSplash && !isForceUpdate && user?.role === 'seller' ? (
           <>
             <Stack.Screen name="SellerDashboard" component={SellerDashboardScreen} options={{ title: 'Seller Dashboard' }} />
             <Stack.Screen name="AddProduct" component={AddProductScreen} options={{ headerShown: false }} />
@@ -101,7 +125,7 @@ export const RootNavigator: React.FC = () => {
           </>
         ) : null}
 
-        {!showSplash && (!user || user?.role === 'buyer') ? (
+        {!showSplash && !isForceUpdate && (!user || user?.role === 'buyer') ? (
           <>
             <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Catalog" component={CatalogScreen} options={{ headerShown: false }} />
