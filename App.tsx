@@ -12,7 +12,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 // Keep technical errors in the terminal only; prevent LogBox banners in the UI
 LogBox.ignoreAllLogs(true);
 import { ErrorBoundary } from './src/components/ErrorBoundary';
-import { OfflineBanner } from './src/components/OfflineBanner';
 import { ToastHost } from './src/components/ToastHost';
 import { NotificationBootstrap } from './src/components/NotificationBootstrap';
 import { ThemeProvider, useTheme } from './src/contexts/ThemeContext';
@@ -45,7 +44,6 @@ const ThemedApp: React.FC = () => {
     <PaperProvider theme={paperTheme}>
       <BottomSheetModalProvider>
         <StatusBar style="dark" />
-        <OfflineBanner />
         <NotificationBootstrap />
         <RootNavigator />
         <ToastHost />
