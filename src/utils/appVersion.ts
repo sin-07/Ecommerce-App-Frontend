@@ -29,7 +29,7 @@ export const getInstalledVersion = (): string => {
   return (
     Constants.expoConfig?.version ||
     (Constants as any).manifest?.version ||
-    '1.0.0'
+    '1.0.1'
   );
 };
 
@@ -40,7 +40,7 @@ export const getInstalledVersionCode = (): number => {
   return (
     Constants.expoConfig?.android?.versionCode ||
     (Constants as any).manifest?.android?.versionCode ||
-    1
+    2
   );
 };
 
