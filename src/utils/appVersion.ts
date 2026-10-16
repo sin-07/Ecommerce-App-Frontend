@@ -40,7 +40,7 @@ export const getInstalledVersionCode = (): number => {
   return (
     Constants.expoConfig?.android?.versionCode ||
     (Constants as any).manifest?.android?.versionCode ||
-    2
+    10
   );
 };
 
