@@ -1,13 +1,39 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { colors, radius, shadows } from '../constants/theme';
+import { haptics } from '../utils/haptics';
 
 type Props = {
   onPress: () => void;
 };
 
 export const WholesaleCTACard: React.FC<Props> = React.memo(({ onPress }) => {
+  const btnScale = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(btnScale, {
+      toValue: 0.95,
+      friction: 8,
+      tension: 100,
+      useNativeDriver: true
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(btnScale, {
+      toValue: 1,
+      friction: 4,
+      tension: 60,
+      useNativeDriver: true
+    }).start();
+  };
+
+  const handlePress = () => {
+    haptics.selection();
+    onPress();
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.card}>
@@ -26,15 +52,19 @@ export const WholesaleCTACard: React.FC<Props> = React.memo(({ onPress }) => {
             Source commercial supplies, farm-fresh eggs & beverages for your business with guaranteed logistics and tiered commercial rates.
           </Text>
 
-          <Pressable
-            style={({ pressed }) => [styles.actionButton, pressed && styles.actionButtonPressed]}
-            onPress={onPress}
-            accessibilityRole="button"
-            accessibilityLabel="Browse Wholesale Catalog"
-          >
-            <Text style={styles.actionButtonText}>Browse Wholesale Catalog</Text>
-            <Ionicons name="arrow-forward" size={16} color={colors.navy} />
-          </Pressable>
+          <Animated.View style={{ transform: [{ scale: btnScale }] }}>
+            <Pressable
+              style={styles.actionButton}
+              onPress={handlePress}
+              onPressIn={handlePressIn}
+              onPressOut={handlePressOut}
+              accessibilityRole="button"
+              accessibilityLabel="Browse Wholesale Catalog"
+            >
+              <Text style={styles.actionButtonText}>Browse Wholesale Catalog</Text>
+              <Ionicons name="arrow-forward" size={16} color={colors.navy} />
+            </Pressable>
+          </Animated.View>
         </View>
       </View>
     </View>

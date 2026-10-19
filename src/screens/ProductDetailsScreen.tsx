@@ -68,6 +68,37 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const heartScale = useRef(new Animated.Value(1)).current;
+  const qtyScale = useRef(new Animated.Value(1)).current;
+  const stickyBtnScale = useRef(new Animated.Value(1)).current;
+
+  const triggerQtyBounce = useCallback(() => {
+    haptics.selection();
+    qtyScale.setValue(1.25);
+    Animated.spring(qtyScale, {
+      toValue: 1,
+      friction: 4,
+      tension: 60,
+      useNativeDriver: true
+    }).start();
+  }, [qtyScale]);
+
+  const onStickyBtnPressIn = useCallback(() => {
+    Animated.spring(stickyBtnScale, {
+      toValue: 0.94,
+      friction: 8,
+      tension: 100,
+      useNativeDriver: true
+    }).start();
+  }, [stickyBtnScale]);
+
+  const onStickyBtnPressOut = useCallback(() => {
+    Animated.spring(stickyBtnScale, {
+      toValue: 1,
+      friction: 4,
+      tension: 50,
+      useNativeDriver: true
+    }).start();
+  }, [stickyBtnScale]);
 
   const activeProduct = selected?._id === productId ? selected : product;
   const resolved = activeProduct?._id === productId ? activeProduct : selected;
@@ -183,10 +214,14 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
   const subtotal = effectiveUnitPrice * quantity;
 
   const decrementQty = () => {
+    if (quantity <= moq) return;
+    triggerQtyBounce();
     setQuantity((prev) => Math.max(moq, prev - 1));
   };
 
   const incrementQty = () => {
+    if (quantity >= maxQty) return;
+    triggerQtyBounce();
     setQuantity((prev) => Math.min(maxQty, prev + 1));
   };
 
@@ -585,7 +620,9 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
 
             <View style={styles.counterPill}>
               <Text style={styles.counterLabel}>{unitName.toUpperCase()}S</Text>
-              <Text style={styles.counterValue}>{quantity}</Text>
+              <Animated.View style={{ transform: [{ scale: qtyScale }] }}>
+                <Text style={styles.counterValue}>{quantity}</Text>
+              </Animated.View>
             </View>
 
             <TouchableOpacity
@@ -762,7 +799,9 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
             <Ionicons name="remove" size={18} color={quantity <= moq ? colors.textMuted : colors.primary} />
           </TouchableOpacity>
           <View style={styles.stickyQtyCenter}>
-            <Text style={styles.stickyQtyValue}>{quantity}</Text>
+            <Animated.View style={{ transform: [{ scale: qtyScale }] }}>
+              <Text style={styles.stickyQtyValue}>{quantity}</Text>
+            </Animated.View>
             <Text style={styles.stickyQtyUnit}>{unitName}s</Text>
           </View>
           <TouchableOpacity
@@ -775,24 +814,28 @@ export const ProductDetailsScreen: React.FC<Props> = ({ route, navigation }) => 
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity
-          style={[styles.stickyAddBtn, isOutOfStock && styles.stickyBtnDisabled]}
-          onPress={addOrUpdateCart}
-          disabled={isOutOfStock || isCartPending}
-          activeOpacity={0.88}
-        >
-          {isCartPending ? (
-            <ActivityIndicator size="small" color={colors.white} />
-          ) : (
-            <View style={styles.stickyBtnInner}>
-              <Ionicons name="cart" size={18} color={colors.white} />
-              <View>
-                <Text style={styles.stickyBtnTitle}>{inCart > 0 ? 'Update Cart' : 'Add to Cart'}</Text>
-                <Text style={styles.stickyBtnPrice}>{formatINR(subtotal)}</Text>
+        <Animated.View style={[{ flex: 1 }, { transform: [{ scale: stickyBtnScale }] }]}>
+          <TouchableOpacity
+            style={[styles.stickyAddBtn, isOutOfStock && styles.stickyBtnDisabled]}
+            onPress={addOrUpdateCart}
+            onPressIn={onStickyBtnPressIn}
+            onPressOut={onStickyBtnPressOut}
+            disabled={isOutOfStock || isCartPending}
+            activeOpacity={0.9}
+          >
+            {isCartPending ? (
+              <ActivityIndicator size="small" color={colors.white} />
+            ) : (
+              <View style={styles.stickyBtnInner}>
+                <Ionicons name="cart" size={18} color={colors.white} />
+                <View>
+                  <Text style={styles.stickyBtnTitle}>{inCart > 0 ? 'Update Cart' : 'Add to Cart'}</Text>
+                  <Text style={styles.stickyBtnPrice}>{formatINR(subtotal)}</Text>
+                </View>
               </View>
-            </View>
-          )}
-        </TouchableOpacity>
+            )}
+          </TouchableOpacity>
+        </Animated.View>
       </View>
 
       {/* AUTH PROMPT MODAL FOR GUESTS */}

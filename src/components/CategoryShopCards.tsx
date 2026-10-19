@@ -1,7 +1,8 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { colors, radius, shadows } from '../constants/theme';
+import { haptics } from '../utils/haptics';
 
 export type CategoryCardData = {
   id: string;
@@ -59,6 +60,73 @@ type Props = {
   onSelectCategory: (category: string) => void;
 };
 
+const CategoryCardItem: React.FC<{ item: CategoryCardData; onSelect: (cat: string) => void }> = React.memo(({ item, onSelect }) => {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(scale, {
+      toValue: 0.965,
+      friction: 8,
+      tension: 100,
+      useNativeDriver: true
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scale, {
+      toValue: 1,
+      friction: 4,
+      tension: 60,
+      useNativeDriver: true
+    }).start();
+  };
+
+  const handlePress = () => {
+    haptics.selection();
+    onSelect(item.category);
+  };
+
+  return (
+    <Animated.View style={[{ transform: [{ scale }] }]}>
+      <Pressable
+        onPress={handlePress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        style={[
+          styles.card,
+          { backgroundColor: item.bgLight, borderColor: item.borderLight }
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={`${item.title} - ${item.subtitle}`}
+      >
+        <View style={styles.cardTop}>
+          <View style={[styles.iconWrap, { backgroundColor: item.accent }]}>
+            <MaterialCommunityIcons name={item.icon} size={24} color={colors.white} />
+          </View>
+          <View style={[styles.pillBadge, { borderColor: item.accent }]}>
+            <Text style={[styles.pillText, { color: item.accent }]}>{item.pillText}</Text>
+          </View>
+        </View>
+
+        <View style={styles.cardContent}>
+          <Text style={styles.cardTitle}>{item.title}</Text>
+          <Text style={styles.cardSubtitle}>{item.subtitle}</Text>
+          <Text style={styles.cardDescription}>{item.description}</Text>
+        </View>
+
+        <View style={styles.cardFooter}>
+          <Text style={[styles.exploreText, { color: item.accent }]}>Explore {item.title}</Text>
+          <View style={[styles.arrowCircle, { backgroundColor: item.accent }]}>
+            <Ionicons name="arrow-forward" size={13} color={colors.white} />
+          </View>
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+});
+
+CategoryCardItem.displayName = 'CategoryCardItem';
+
 export const CategoryShopCards: React.FC<Props> = React.memo(({ onSelectCategory }) => {
   return (
     <View style={styles.container}>
@@ -71,39 +139,7 @@ export const CategoryShopCards: React.FC<Props> = React.memo(({ onSelectCategory
 
       <View style={styles.cardsList}>
         {CATEGORIES_DATA.map((item) => (
-          <Pressable
-            key={item.id}
-            onPress={() => onSelectCategory(item.category)}
-            style={({ pressed }) => [
-              styles.card,
-              { backgroundColor: item.bgLight, borderColor: item.borderLight },
-              pressed && styles.pressed
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={`${item.title} - ${item.subtitle}`}
-          >
-            <View style={styles.cardTop}>
-              <View style={[styles.iconWrap, { backgroundColor: item.accent }]}>
-                <MaterialCommunityIcons name={item.icon} size={24} color={colors.white} />
-              </View>
-              <View style={[styles.pillBadge, { borderColor: item.accent }]}>
-                <Text style={[styles.pillText, { color: item.accent }]}>{item.pillText}</Text>
-              </View>
-            </View>
-
-            <View style={styles.cardContent}>
-              <Text style={styles.cardTitle}>{item.title}</Text>
-              <Text style={styles.cardSubtitle}>{item.subtitle}</Text>
-              <Text style={styles.cardDescription}>{item.description}</Text>
-            </View>
-
-            <View style={styles.cardFooter}>
-              <Text style={[styles.exploreText, { color: item.accent }]}>Explore {item.title}</Text>
-              <View style={[styles.arrowCircle, { backgroundColor: item.accent }]}>
-                <Ionicons name="arrow-forward" size={13} color={colors.white} />
-              </View>
-            </View>
-          </Pressable>
+          <CategoryCardItem key={item.id} item={item} onSelect={onSelectCategory} />
         ))}
       </View>
     </View>

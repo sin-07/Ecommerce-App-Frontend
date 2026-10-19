@@ -20,7 +20,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthPromptAction, AuthPromptModal } from '../components/AuthPromptModal';
-import { ProductCard } from '../components/ProductCard';
+import { CARD_TOTAL_HEIGHT, ProductCard } from '../components/ProductCard';
 import { ProductCardSkeleton } from '../components/ProductCardSkeleton';
 import { EmptyState, ErrorView } from '../components/StateViews';
 import { colors, radius, shadows } from '../constants/theme';
@@ -710,6 +710,11 @@ export const CatalogScreen: React.FC<Props> = ({ navigation, route }) => {
         maxToRenderPerBatch={8}
         initialNumToRender={6}
         windowSize={7}
+        getItemLayout={(_data, index) => ({
+          length: CARD_TOTAL_HEIGHT + 14,
+          offset: (CARD_TOTAL_HEIGHT + 14) * Math.floor(index / 2),
+          index
+        })}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} colors={[colors.primary]} />}
         ListEmptyComponent={
           isCategoryLoading || (loading && items.length === 0) ? (

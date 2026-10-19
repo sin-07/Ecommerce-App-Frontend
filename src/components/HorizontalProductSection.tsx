@@ -41,6 +41,23 @@ export const HorizontalProductSection: React.FC<Props> = React.memo(({
     return null;
   }
 
+  const renderProductItem = React.useCallback(
+    ({ item }: { item: Product }) => (
+      <View style={styles.cardWrapper}>
+        <ProductCard
+          product={item}
+          compact
+          cartCount={getCartQuantity(item._id)}
+          onView={() => onViewProduct(item)}
+          onIncrementCart={() => onIncrementCart(item)}
+          onDecrementCart={() => onDecrementCart(item)}
+          onRequireAuth={onRequireAuth}
+        />
+      </View>
+    ),
+    [getCartQuantity, onViewProduct, onIncrementCart, onDecrementCart, onRequireAuth]
+  );
+
   return (
     <View style={styles.sectionContainer}>
       {/* SECTION HEADER */}
@@ -92,19 +109,10 @@ export const HorizontalProductSection: React.FC<Props> = React.memo(({
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
-            <View style={styles.cardWrapper}>
-              <ProductCard
-                product={item}
-                compact
-                cartCount={getCartQuantity(item._id)}
-                onView={() => onViewProduct(item)}
-                onIncrementCart={() => onIncrementCart(item)}
-                onDecrementCart={() => onDecrementCart(item)}
-                onRequireAuth={onRequireAuth}
-              />
-            </View>
-          )}
+          initialNumToRender={3}
+          maxToRenderPerBatch={3}
+          windowSize={5}
+          renderItem={renderProductItem}
         />
       )}
     </View>

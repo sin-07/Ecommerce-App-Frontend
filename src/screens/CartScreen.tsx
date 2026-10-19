@@ -1,8 +1,9 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -53,6 +54,37 @@ type CartRowProps = {
 };
 
 const CartRow = memo(({ item, isPending = false, onIncrement, onDecrement, onRemove }: CartRowProps) => {
+  const qtyScale = useRef(new Animated.Value(1)).current;
+  const plusScale = useRef(new Animated.Value(1)).current;
+  const minusScale = useRef(new Animated.Value(1)).current;
+  const prevQtyRef = useRef(item?.quantity);
+
+  useEffect(() => {
+    if (prevQtyRef.current !== item?.quantity) {
+      prevQtyRef.current = item?.quantity;
+      Animated.sequence([
+        Animated.timing(qtyScale, { toValue: 1.25, duration: 80, useNativeDriver: true }),
+        Animated.spring(qtyScale, { toValue: 1, friction: 4, tension: 70, useNativeDriver: true })
+      ]).start();
+    }
+  }, [item?.quantity, qtyScale]);
+
+  const handlePressPlus = () => {
+    Animated.sequence([
+      Animated.timing(plusScale, { toValue: 0.85, duration: 60, useNativeDriver: true }),
+      Animated.spring(plusScale, { toValue: 1, friction: 3, tension: 60, useNativeDriver: true })
+    ]).start();
+    onIncrement(item);
+  };
+
+  const handlePressMinus = () => {
+    Animated.sequence([
+      Animated.timing(minusScale, { toValue: 0.85, duration: 60, useNativeDriver: true }),
+      Animated.spring(minusScale, { toValue: 1, friction: 3, tension: 60, useNativeDriver: true })
+    ]).start();
+    onDecrement(item);
+  };
+
   const product = item?.product;
   const productName = typeof product === 'object' && product ? product.name : 'Product';
   const productCategory = typeof product === 'object' && product ? product.category : 'General';
@@ -116,25 +148,31 @@ const CartRow = memo(({ item, isPending = false, onIncrement, onDecrement, onRem
       <View style={styles.qtyRow}>
         <Text style={styles.qtyLabel}>Quantity ({unit}s)</Text>
         <View style={styles.qtyControls}>
-          <Pressable
-            accessibilityLabel="Decrease quantity"
-            onPress={() => onDecrement(item)}
-            disabled={isPending}
-            style={[styles.qtyButton, isPending && { opacity: 0.5 }]}
-            hitSlop={6}
-          >
-            <MaterialCommunityIcons name="minus" size={17} color={colors.primary} />
-          </Pressable>
-          <Text style={styles.qtyValue}>{item?.quantity || 0}</Text>
-          <Pressable
-            accessibilityLabel="Increase quantity"
-            onPress={() => onIncrement(item)}
-            disabled={isPending}
-            style={[styles.qtyButton, styles.qtyButtonPrimary, isPending && { opacity: 0.5 }]}
-            hitSlop={6}
-          >
-            <MaterialCommunityIcons name="plus" size={17} color={colors.white} />
-          </Pressable>
+          <Animated.View style={{ transform: [{ scale: minusScale }] }}>
+            <Pressable
+              accessibilityLabel="Decrease quantity"
+              onPress={handlePressMinus}
+              disabled={isPending}
+              style={[styles.qtyButton, isPending && { opacity: 0.5 }]}
+              hitSlop={6}
+            >
+              <MaterialCommunityIcons name="minus" size={17} color={colors.primary} />
+            </Pressable>
+          </Animated.View>
+          <Animated.View style={{ transform: [{ scale: qtyScale }] }}>
+            <Text style={styles.qtyValue}>{item?.quantity || 0}</Text>
+          </Animated.View>
+          <Animated.View style={{ transform: [{ scale: plusScale }] }}>
+            <Pressable
+              accessibilityLabel="Increase quantity"
+              onPress={handlePressPlus}
+              disabled={isPending}
+              style={[styles.qtyButton, styles.qtyButtonPrimary, isPending && { opacity: 0.5 }]}
+              hitSlop={6}
+            >
+              <MaterialCommunityIcons name="plus" size={17} color={colors.white} />
+            </Pressable>
+          </Animated.View>
         </View>
       </View>
     </View>
@@ -840,7 +878,7 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
               style={({ pressed }) => [
                 styles.checkoutButton,
                 (submittingOrder || !selectedAddress) && { opacity: 0.65 },
-                pressed && { backgroundColor: colors.primaryPressed }
+                pressed && { backgroundColor: colors.primaryPressed, transform: [{ scale: 0.98 }] }
               ]}
             >
               <MaterialCommunityIcons name="truck-fast" size={20} color={colors.white} />

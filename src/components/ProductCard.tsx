@@ -1,5 +1,5 @@
-import React from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useRef } from 'react';
+import { ActivityIndicator, Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Product } from '../constants/types';
 import { API_BASE_URL } from '../constants/api';
@@ -70,9 +70,15 @@ const ProductCardBase: React.FC<Props> = ({
   const dispatch = useAppDispatch();
   const { colors } = useTheme();
   const user = useAppSelector((state) => state.auth.user);
-  const wishlistItems = useAppSelector((state) => state.wishlist?.items || []);
-  const isWishlisted = wishlistItems.some((item) => item._id === product._id);
+  const isWishlisted = useAppSelector(
+    (state) => state.wishlist?.items?.some((item) => item._id === product._id) ?? false
+  );
   const [imageError, setImageError] = React.useState(false);
+
+  // Micro-interaction animation refs
+  const cardScale = useRef(new Animated.Value(1)).current;
+  const heartScale = useRef(new Animated.Value(1)).current;
+  const btnScale = useRef(new Animated.Value(1)).current;
 
   React.useEffect(() => {
     setImageError(false);
@@ -102,7 +108,13 @@ const ProductCardBase: React.FC<Props> = ({
       if (onRequireAuth) onRequireAuth('wishlist', product);
       return;
     }
-    haptics.lightImpact();
+    haptics.mediumImpact();
+    // Heart bounce animation
+    Animated.sequence([
+      Animated.spring(heartScale, { toValue: 1.45, friction: 3, tension: 150, useNativeDriver: true }),
+      Animated.spring(heartScale, { toValue: 1, friction: 4, tension: 80, useNativeDriver: true })
+    ]).start();
+
     dispatch(toggleWishlist(product));
     if (isWishlisted) {
       toast.info(`Removed ${product.name} from wishlist`);
@@ -120,6 +132,13 @@ const ProductCardBase: React.FC<Props> = ({
       if (onRequireAuth) onRequireAuth('cart', product, moq);
       return;
     }
+    haptics.lightImpact();
+    // Button tap bounce
+    Animated.sequence([
+      Animated.timing(btnScale, { toValue: 0.92, duration: 70, useNativeDriver: true }),
+      Animated.spring(btnScale, { toValue: 1, friction: 4, tension: 90, useNativeDriver: true })
+    ]).start();
+
     if (onIncrementCart) onIncrementCart();
   };
 
@@ -128,16 +147,37 @@ const ProductCardBase: React.FC<Props> = ({
       if (onRequireAuth) onRequireAuth('cart', product, moq);
       return;
     }
+    haptics.lightImpact();
     if (onDecrementCart) onDecrementCart();
+  };
+
+  const handlePressIn = () => {
+    Animated.spring(cardScale, {
+      toValue: 0.98,
+      speed: 40,
+      bounciness: 0,
+      useNativeDriver: true
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(cardScale, {
+      toValue: 1,
+      speed: 30,
+      bounciness: 4,
+      useNativeDriver: true
+    }).start();
   };
 
   const isPending = Boolean(useAppSelector((state) => (product?._id ? state.cart?.pendingItems?.[product._id] : false)));
 
   return (
-    <View style={[styles.card, compact && styles.compact]}>
+    <Animated.View style={[styles.card, compact && styles.compact, { transform: [{ scale: cardScale }] }]}>
       {/* 1. FIXED IMAGE CONTAINER (125px) */}
       <Pressable
         onPress={onView}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
         disabled={!onView}
         style={({ pressed }) => [styles.imageWrap, pressed && styles.pressed]}
         accessibilityRole="button"
@@ -198,11 +238,13 @@ const ProductCardBase: React.FC<Props> = ({
           accessibilityRole="button"
           accessibilityLabel={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
         >
-          <Ionicons
-            name={isWishlisted ? 'heart' : 'heart-outline'}
-            size={17}
-            color={isWishlisted ? '#EF4444' : '#64748B'}
-          />
+          <Animated.View style={{ transform: [{ scale: heartScale }] }}>
+            <Ionicons
+              name={isWishlisted ? 'heart' : 'heart-outline'}
+              size={17}
+              color={isWishlisted ? '#EF4444' : '#64748B'}
+            />
+          </Animated.View>
         </Pressable>
 
         {/* BESTSELLER / PROMO BADGE */}
@@ -315,39 +357,41 @@ const ProductCardBase: React.FC<Props> = ({
               </Pressable>
             ) : null}
 
-            <Pressable
-              onPress={handleIncrementPress}
-              disabled={!isPurchasable || isPending}
-              style={({ pressed }) => [
-                styles.addButton,
-                (!isPurchasable || isPending) && styles.disabled,
-                pressed && !isPending && styles.pressed
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={`Add ${product.name} to cart`}
-            >
-              {isPending ? (
-                <View style={styles.btnLoadingRow}>
-                  <ActivityIndicator size="small" color={colors.white} style={styles.loaderSmall} />
-                  <Text style={styles.addButtonText}>Adding...</Text>
-                </View>
-              ) : (
-                <>
-                  <Ionicons
-                    name={isUnavailable ? 'close-circle-outline' : isOutOfStock ? 'alert-circle-outline' : 'cart-outline'}
-                    size={14}
-                    color={colors.white}
-                  />
-                  <Text style={styles.addButtonText}>
-                    {isUnavailable ? 'Unavailable' : isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
-                  </Text>
-                </>
-              )}
-            </Pressable>
+            <Animated.View style={[{ flex: 1 }, { transform: [{ scale: btnScale }] }]}>
+              <Pressable
+                onPress={handleIncrementPress}
+                disabled={!isPurchasable || isPending}
+                style={({ pressed }) => [
+                  styles.addButton,
+                  (!isPurchasable || isPending) && styles.disabled,
+                  pressed && !isPending && styles.pressed
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`Add ${product.name} to cart`}
+              >
+                {isPending ? (
+                  <View style={styles.btnLoadingRow}>
+                    <ActivityIndicator size="small" color={colors.white} style={styles.loaderSmall} />
+                    <Text style={styles.addButtonText}>Adding...</Text>
+                  </View>
+                ) : (
+                  <>
+                    <Ionicons
+                      name={isUnavailable ? 'close-circle-outline' : isOutOfStock ? 'alert-circle-outline' : 'cart-outline'}
+                      size={14}
+                      color={colors.white}
+                    />
+                    <Text style={styles.addButtonText}>
+                      {isUnavailable ? 'Unavailable' : isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+            </Animated.View>
           </View>
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 };
 
