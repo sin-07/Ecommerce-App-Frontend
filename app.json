@@ -15,7 +15,7 @@
         "backgroundColor": "#fffdeb"
       },
       "package": "com.apenterprises.b2b",
-      "versionCode": 10,
+      "versionCode": 11,
       "permissions": [
         "CAMERA",
         "READ_EXTERNAL_STORAGE",
