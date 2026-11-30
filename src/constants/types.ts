@@ -94,11 +94,14 @@ export interface AppNotification {
   _id: string;
   title: string;
   message: string;
-  type: 'order' | 'payment' | 'delivery' | 'stock' | 'reorder' | 'system';
+  type: 'order' | 'payment' | 'delivery' | 'offer' | 'stock' | 'reorder' | 'chat' | 'system' | string;
   metadata?: {
-    orderId?: string;
-    productId?: string;
-    status?: string;
+    orderId?: string | null;
+    productId?: string | null;
+    category?: string | null;
+    status?: string | null;
+    screen?: string | null;
+    trackingLocation?: string | null;
   };
   isRead: boolean;
   readAt?: string | null;

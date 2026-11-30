@@ -35,15 +35,19 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Notifications'>;
 const getNotificationStyle = (type: string) => {
   switch (type) {
     case 'order':
-      return { icon: 'truck-fast-outline' as const, bg: '#EFF6FF', color: colors.primary };
+      return { icon: 'package-variant-closed' as const, bg: '#EFF6FF', color: colors.primary };
     case 'payment':
       return { icon: 'credit-card-outline' as const, bg: '#FFFBEB', color: '#D97706' };
     case 'delivery':
-      return { icon: 'check-decagram-outline' as const, bg: '#ECFDF5', color: colors.success };
+      return { icon: 'truck-delivery-outline' as const, bg: '#ECFDF5', color: colors.success };
+    case 'offer':
+      return { icon: 'tag-outline' as const, bg: '#FDF2F8', color: '#DB2777' };
     case 'stock':
       return { icon: 'alert-circle-outline' as const, bg: '#FEF2F2', color: colors.danger };
     case 'reorder':
       return { icon: 'refresh' as const, bg: '#EFF6FF', color: colors.primary };
+    case 'chat':
+      return { icon: 'chat-processing-outline' as const, bg: '#EFF6FF', color: colors.primary };
     default:
       return { icon: 'bell-outline' as const, bg: colors.cardAlt, color: colors.textSecondary };
   }
@@ -138,10 +142,14 @@ export const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
     haptics.lightImpact();
     await handleMarkAsRead(item);
 
-    if (item.metadata?.orderId) {
-      navigation.navigate('Orders');
+    if ((item.metadata?.screen === 'Chat' || item.type === 'chat') && item.metadata?.orderId) {
+      navigation.navigate('Chat', { orderId: item.metadata.orderId });
     } else if (item.metadata?.productId) {
       navigation.navigate('ProductDetails', { productId: item.metadata.productId });
+    } else if (item.metadata?.category) {
+      navigation.navigate('Catalog', { initialCategory: item.metadata.category });
+    } else if (item.metadata?.orderId) {
+      navigation.navigate('Orders');
     }
   };
 
@@ -175,12 +183,19 @@ export const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
 
           {item.metadata?.orderId ? (
             <View style={styles.actionLinkRow}>
-              <Text style={styles.actionLinkText}>View Order Details</Text>
+              <Text style={styles.actionLinkText}>
+                {item.type === 'chat' || item.metadata?.screen === 'Chat' ? 'Open Order Chat' : 'View Order Details'}
+              </Text>
               <Ionicons name="chevron-forward" size={12} color={colors.primary} />
             </View>
           ) : item.metadata?.productId ? (
             <View style={styles.actionLinkRow}>
-              <Text style={styles.actionLinkText}>View Product</Text>
+              <Text style={styles.actionLinkText}>View Offer / Product</Text>
+              <Ionicons name="chevron-forward" size={12} color={colors.primary} />
+            </View>
+          ) : item.metadata?.category ? (
+            <View style={styles.actionLinkRow}>
+              <Text style={styles.actionLinkText}>Browse {item.metadata.category}</Text>
               <Ionicons name="chevron-forward" size={12} color={colors.primary} />
             </View>
           ) : null}

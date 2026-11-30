@@ -759,7 +759,7 @@ export const CatalogScreen: React.FC<Props> = ({ navigation, route }) => {
               <Text style={styles.endOfResultsText}>End of Catalog</Text>
               <View style={styles.endOfResultsLine} />
             </View>
-          ) : null
+          ) : undefined
         }
       />
 

@@ -1,10 +1,10 @@
 import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import {
   Animated,
-  NativeSyntheticEvent,
   StyleSheet,
   TextInput,
-  TextInputKeyPressEventData,
+  TextInputInstance,
+  TextInputKeyPressEvent,
   View
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -28,7 +28,7 @@ type Props = {
 
 export const OtpInput = forwardRef<OtpInputHandle, Props>(
   ({ length = 6, value, onChange, onComplete, disabled = false, hasError = false }, ref) => {
-    const inputRefs = useRef<Array<TextInput | null>>([]);
+    const inputRefs = useRef<Array<TextInputInstance | null>>([]);
     const [isSuccess, setIsSuccess] = useState(false);
 
     // Shake animation
@@ -94,7 +94,7 @@ export const OtpInput = forwardRef<OtpInputHandle, Props>(
       }
     };
 
-    const handleKeyPress = (e: NativeSyntheticEvent<TextInputKeyPressEventData>, index: number) => {
+    const handleKeyPress = (e: TextInputKeyPressEvent, index: number) => {
       if (e.nativeEvent.key === 'Backspace') {
         if (!digits[index] && index > 0) {
           inputRefs.current[index - 1]?.focus();

@@ -2,7 +2,7 @@
   "expo": {
     "name": "EggKart by AP Enterprises",
     "slug": "ap-enterprises",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -15,12 +15,13 @@
         "backgroundColor": "#fffdeb"
       },
       "package": "com.apenterprises.b2b",
-      "versionCode": 11,
+      "versionCode": 12,
       "permissions": [
         "CAMERA",
         "READ_EXTERNAL_STORAGE",
         "WRITE_EXTERNAL_STORAGE",
-        "INTERNET"
+        "INTERNET",
+        "POST_NOTIFICATIONS"
       ]
     },
     "web": {
@@ -30,7 +31,14 @@
     "plugins": [
       "expo-asset",
       "expo-font",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "color": "#1D4ED8",
+          "defaultChannel": "delivery",
+          "largeIcon": "./assets/icon.png"
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -38,7 +46,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#fffdeb"
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "extra": {
       "eas": {

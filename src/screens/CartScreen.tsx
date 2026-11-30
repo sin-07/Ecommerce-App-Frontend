@@ -31,9 +31,10 @@ import { useAppDispatch, useAppSelector } from '../hooks/reduxHooks';
 import { RootStackParamList } from '../navigation/types';
 import { clearCart, fetchCart, hydrateCart, removeCartItem, updateCartItem } from '../redux/slices/cartSlice';
 import { placeOrder } from '../redux/slices/orderSlice';
-import { getLinePricing } from '../utils/pricing';
+import { FREE_DELIVERY_THRESHOLD, getDeliveryInfo, getLinePricing } from '../utils/pricing';
 import { formatINR } from '../utils/currency';
 import { haptics } from '../utils/haptics';
+import { isExpoGo, sendLocalNotification } from '../services/notificationService';
 import { toast } from '../utils/toast';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Cart'>;
@@ -413,6 +414,16 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
     [validItems]
   );
 
+  const deliveryInfo = useMemo(
+    () => getDeliveryInfo(validItems, summary.subtotal),
+    [validItems, summary.subtotal]
+  );
+
+  const grandTotal = useMemo(
+    () => Math.round((summary.subtotal + deliveryInfo.deliveryFee) * 100) / 100,
+    [summary.subtotal, deliveryInfo.deliveryFee]
+  );
+
   const onIncrement = useCallback(
     async (item: CartItem) => {
       const pid = typeof item.product === 'object' && item.product ? item.product._id : String(item.product || '');
@@ -553,6 +564,7 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
             landmark: selectedAddress.landmark || '',
             notes: orderNotes.trim()
           },
+          deliveryFee: deliveryInfo.deliveryFee,
           notes: orderNotes.trim(),
           idempotencyKey
         })
@@ -565,6 +577,19 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
       setSuccessModalVisible(true);
       dispatch(clearCart());
       setOrderNotes('');
+
+      if (isExpoGo) {
+        void sendLocalNotification(
+          `Order Confirmed! #${orderIdStr || 'NEW'}`,
+          `Your wholesale order for ${formatINR(grandTotal)} is placed. We will notify you on packing & delivery updates.`,
+          {
+            orderId: placed?._id || null,
+            type: 'order',
+            screen: 'Orders'
+          },
+          'orders'
+        );
+      }
 
       toast.show('Order placed successfully! A confirmation email has been sent.', 'success', 'Order Confirmed');
     } catch {
@@ -714,14 +739,63 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
 
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>B2B Delivery Fee:</Text>
-              <Text style={[styles.summaryValue, { color: '#16A34A', fontWeight: '800' }]}>FREE</Text>
+              <Text
+                style={[
+                  styles.summaryValue,
+                  deliveryInfo.isFree ? { color: '#16A34A', fontWeight: '800' } : { color: '#B45309', fontWeight: '800' }
+                ]}
+              >
+                {deliveryInfo.isFree ? 'FREE' : formatINR(deliveryInfo.deliveryFee)}
+              </Text>
+            </View>
+
+            <View
+              style={[
+                styles.deliveryBanner,
+                deliveryInfo.isFree ? styles.deliveryBannerFree : styles.deliveryBannerPaid
+              ]}
+            >
+              <View style={styles.deliveryBannerTop}>
+                <MaterialCommunityIcons
+                  name={deliveryInfo.isFree ? 'truck-check-outline' : 'truck-delivery-outline'}
+                  size={17}
+                  color={deliveryInfo.isFree ? '#15803D' : '#B45309'}
+                />
+                <Text
+                  style={[
+                    styles.deliveryBannerText,
+                    { color: deliveryInfo.isFree ? '#166534' : '#92400E' }
+                  ]}
+                >
+                  {deliveryInfo.reason === 'egg_only'
+                    ? 'Egg-only orders qualify for FREE delivery!'
+                    : deliveryInfo.reason === 'above_threshold'
+                    ? `Free delivery unlocked! Order is ${formatINR(FREE_DELIVERY_THRESHOLD)} or above.`
+                    : `Add ${formatINR(deliveryInfo.amountRemainingForFreeDelivery)} more for FREE delivery (or order Eggs only).`}
+                </Text>
+              </View>
+              {!deliveryInfo.isFree ? (
+                <>
+                  <View style={styles.deliveryProgressTrack}>
+                    <View
+                      style={[
+                        styles.deliveryProgressFill,
+                        { width: `${Math.round(deliveryInfo.progressRatio * 100)}%` }
+                      ]}
+                    />
+                  </View>
+                  <Text style={styles.deliveryRuleSub}>
+                    Standard {formatINR(deliveryInfo.deliveryFee)} delivery fee applies below {formatINR(FREE_DELIVERY_THRESHOLD)} for non-egg orders.
+                  </Text>
+                </>
+              ) : null}
             </View>
 
             <View style={styles.divider} />
 
             <View style={styles.summaryRow}>
               <Text style={styles.grandLabel}>Total Order Amount:</Text>
-              <Text style={styles.grandValue}>{formatINR(summary.subtotal)}</Text>
+              <Text style={styles.grandValue}>{formatINR(grandTotal)}</Text>
             </View>
           </View>
 
@@ -767,7 +841,7 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
                   activeOpacity={0.85}
                 >
                   <Ionicons name="add" size={18} color={colors.white} />
-                  <Text style={styles.addNewAddressMainBtnText}>+ Add New Address</Text>
+                  <Text style={styles.addNewAddressMainBtnText}>Add New Address</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -887,7 +961,7 @@ export const CartScreen: React.FC<Props> = ({ navigation }) => {
                   ? 'Processing Order…'
                   : !selectedAddress
                   ? 'Select Address to Place Order'
-                  : `Place Wholesale Order  •  ${formatINR(summary.subtotal)}`}
+                  : `Place Wholesale Order  •  ${formatINR(grandTotal)}`}
               </Text>
             </Pressable>
 
@@ -1509,6 +1583,50 @@ const styles = StyleSheet.create({
     color: colors.success,
     fontSize: 14,
     fontWeight: '800'
+  },
+  deliveryBanner: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 7,
+    marginTop: 2
+  },
+  deliveryBannerFree: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0'
+  },
+  deliveryBannerPaid: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A'
+  },
+  deliveryBannerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  deliveryBannerText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700'
+  },
+  deliveryProgressTrack: {
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: '#FDE68A',
+    overflow: 'hidden'
+  },
+  deliveryProgressFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: '#D97706'
+  },
+  deliveryRuleSub: {
+    fontSize: 11,
+    lineHeight: 15,
+    color: '#92400E',
+    fontWeight: '600'
   },
   divider: {
     height: 1,

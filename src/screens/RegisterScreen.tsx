@@ -10,6 +10,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput as NativeTextInput,
@@ -103,7 +104,7 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const [submitting, setSubmitting] = useState(false);
 
   // Refs
-  const scrollViewRef = useRef<ScrollView | null>(null);
+  const scrollViewRef = useRef<ScrollViewInstance | null>(null);
   const entrance = useRef(new Animated.Value(0)).current;
   const otpInputRef = useRef<OtpInputHandle | null>(null);
   const otpRequestLock = useRef(false);

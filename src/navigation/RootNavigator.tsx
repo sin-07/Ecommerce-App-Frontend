@@ -1,4 +1,4 @@
-import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTheme } from '../contexts/ThemeContext';
@@ -22,9 +22,49 @@ import { ForceUpdateScreen } from '../screens/ForceUpdateScreen';
 import { SplashScreen } from '../screens/SplashScreen';
 import { WishlistScreen } from '../screens/WishlistScreen';
 import { checkAppUpdate, AppUpdateStatus } from '../utils/appVersion';
+import type { NotificationPayloadData } from '../services/notificationService';
 import { RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+export const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+let pendingNotificationPayload: NotificationPayloadData | null = null;
+const notificationQueueListeners = new Set<() => void>();
+
+export const queueNotificationNavigation = (data: NotificationPayloadData) => {
+  pendingNotificationPayload = data;
+  notificationQueueListeners.forEach((cb) => cb());
+};
+
+const navigateToNotificationTarget = (data: NotificationPayloadData) => {
+  if (!navigationRef.isReady()) return false;
+
+  const orderId = typeof data.orderId === 'string' && data.orderId ? data.orderId : '';
+  const productId = typeof data.productId === 'string' && data.productId ? data.productId : '';
+  const category = typeof data.category === 'string' && data.category ? data.category : '';
+  const type = typeof data.type === 'string' ? data.type : '';
+  const screen = typeof data.screen === 'string' ? data.screen : '';
+
+  if ((screen === 'Chat' || type === 'chat') && orderId) {
+    navigationRef.navigate('Chat', { orderId });
+    return true;
+  }
+  if (productId) {
+    navigationRef.navigate('ProductDetails', { productId });
+    return true;
+  }
+  if (category) {
+    navigationRef.navigate('Catalog', { initialCategory: category });
+    return true;
+  }
+  if (orderId || type === 'order' || type === 'delivery' || type === 'payment') {
+    navigationRef.navigate('Orders');
+    return true;
+  }
+
+  navigationRef.navigate('Notifications');
+  return true;
+};
 
 export const RootNavigator: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -49,6 +89,24 @@ export const RootNavigator: React.FC = () => {
 
   const showSplash = restoring || !splashFinished;
   const isForceUpdate = Boolean(updateStatus?.updateRequired);
+  const [navSignal, setNavSignal] = useState(0);
+
+  useEffect(() => {
+    const listener = () => setNavSignal((n) => n + 1);
+    notificationQueueListeners.add(listener);
+    return () => {
+      notificationQueueListeners.delete(listener);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (showSplash || isForceUpdate || !user || !pendingNotificationPayload) return;
+    if (!navigationRef.isReady()) return;
+
+    const payload = pendingNotificationPayload;
+    pendingNotificationPayload = null;
+    navigateToNotificationTarget(payload);
+  }, [showSplash, isForceUpdate, user, navSignal]);
 
   const navTheme = useMemo(() => {
     return {
@@ -77,7 +135,15 @@ export const RootNavigator: React.FC = () => {
   );
 
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer
+      ref={navigationRef}
+      theme={navTheme}
+      onReady={() => {
+        if (pendingNotificationPayload) {
+          setNavSignal((n) => n + 1);
+        }
+      }}
+    >
       <Stack.Navigator screenOptions={screenOptions}>
         {showSplash ? (
           <Stack.Screen name="Splash" options={{ headerShown: false }}>

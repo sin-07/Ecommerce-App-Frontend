@@ -579,7 +579,7 @@ export const AdminProductsScreen: React.FC<Props> = ({ navigation }) => {
                   />
                 </Pressable>
               </View>
-            ) : null
+            ) : undefined
           }
         />
       )}

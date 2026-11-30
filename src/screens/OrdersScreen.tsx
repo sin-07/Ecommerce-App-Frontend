@@ -31,7 +31,13 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useAppDispatch, useAppSelector } from '../hooks/reduxHooks';
 import { RootStackParamList } from '../navigation/types';
 import { addCartItem } from '../redux/slices/cartSlice';
-import { fetchAdminOrders, fetchBuyerOrders, fetchSellerOrders, updateOrderStatus } from '../redux/slices/orderSlice';
+import {
+  fetchAdminOrders,
+  fetchBuyerOrders,
+  fetchSellerOrders,
+  updateOrderStatus,
+  updateOrderTracking
+} from '../redux/slices/orderSlice';
 import { formatINR } from '../utils/currency';
 import { haptics } from '../utils/haptics';
 import { toast } from '../utils/toast';
@@ -196,6 +202,14 @@ export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
   const [cancelItemReason, setCancelItemReason] = useState('');
   const [isCancellingItem, setIsCancellingItem] = useState(false);
 
+  // Delivery / ETA Tracking Modal State
+  const [trackingModalVisible, setTrackingModalVisible] = useState(false);
+  const [trackingOrder, setTrackingOrder] = useState<Order | null>(null);
+  const [trackingLocation, setTrackingLocation] = useState('');
+  const [trackingSlot, setTrackingSlot] = useState('');
+  const [trackingNote, setTrackingNote] = useState('');
+  const [sendingTracking, setSendingTracking] = useState(false);
+
   const loadOrders = useCallback(
     async (isPullToRefresh = false) => {
       if (isPullToRefresh) {
@@ -266,7 +280,7 @@ export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
         (sum, i) => sum + (i.lineTotal !== undefined ? Number(i.lineTotal) : Number(i.unitPrice * i.quantity) || 0),
         0
       );
-      const deliveryFee = Number(order.deliveryFee) || 0;
+      const deliveryFee = activeItems.length === 0 ? 0 : Number(order.deliveryFee) || 0;
       const discount = Number(order.discount) || 0;
       const currentOrderTotal = Math.max(0, activeSubtotal + deliveryFee - discount);
 
@@ -357,6 +371,49 @@ export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
       toast.show(getCleanErrorMessage(err, 'Failed to cancel item'), 'error');
     } finally {
       setIsCancellingItem(false);
+    }
+  };
+
+  const openTrackingModal = (order: Order) => {
+    haptics.lightImpact();
+    setTrackingOrder(order);
+    setTrackingLocation('');
+    setTrackingSlot(order.estimatedDeliverySlot || '');
+    setTrackingNote('');
+    setTrackingModalVisible(true);
+  };
+
+  const handleSendTrackingUpdate = async () => {
+    if (!trackingOrder) return;
+    const cleanLoc = trackingLocation.trim();
+    const cleanSlot = trackingSlot.trim();
+    const cleanNote = trackingNote.trim();
+
+    if (!cleanLoc && !cleanSlot && !cleanNote) {
+      haptics.errorNotification();
+      Alert.alert('Update Required', 'Please enter a delivery location, time slot, or message for the buyer.');
+      return;
+    }
+
+    setSendingTracking(true);
+    haptics.mediumImpact();
+    try {
+      await dispatch(
+        updateOrderTracking({
+          id: trackingOrder._id,
+          trackingLocation: cleanLoc || undefined,
+          estimatedDeliverySlot: cleanSlot || undefined,
+          trackingNote: cleanNote || undefined
+        })
+      ).unwrap();
+      haptics.successNotification();
+      toast.show('Live delivery notification sent to buyer!', 'success');
+      setTrackingModalVisible(false);
+    } catch (err: any) {
+      haptics.errorNotification();
+      toast.show(getCleanErrorMessage(err, 'Failed to send delivery update'), 'error');
+    } finally {
+      setSendingTracking(false);
     }
   };
 
@@ -525,7 +582,7 @@ export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
               0
             );
 
-            const deliveryFee = Number(item.deliveryFee) || 0;
+            const deliveryFee = activeItems.length === 0 ? 0 : Number(item.deliveryFee) || 0;
             const discount = Number(item.discount) || 0;
 
             // 4. Final dynamic order total based strictly on active items
@@ -953,6 +1010,18 @@ export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
                     </>
                   )}
 
+                  {/* ADMIN / SELLER DELIVERY TRACKING UPDATE BUTTON */}
+                  {isAdminOrSeller && !isCancelled && item.status !== 'delivered' && (
+                    <TouchableOpacity
+                      style={styles.trackingUpdateBtn}
+                      onPress={() => openTrackingModal(item)}
+                      activeOpacity={0.85}
+                    >
+                      <MaterialCommunityIcons name="map-marker-path" size={17} color="#15803D" />
+                      <Text style={styles.trackingUpdateBtnText}>Send Delivery / ETA Notification</Text>
+                    </TouchableOpacity>
+                  )}
+
                   {/* ADMIN CANCEL ORDER BUTTON */}
                   {user?.role === 'admin' && !isCancelled && item.status !== 'delivered' && (
                     <TouchableOpacity
@@ -1139,6 +1208,122 @@ export const OrdersScreen: React.FC<Props> = ({ navigation }) => {
                   <>
                     <MaterialCommunityIcons name="close-circle" size={16} color={colors.white} />
                     <Text style={styles.modalDestructiveBtnText}>Cancel Item</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* DELIVERY / ETA TRACKING UPDATE MODAL */}
+      <Modal
+        visible={trackingModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (!sendingTracking) setTrackingModalVisible(false);
+        }}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalBackdrop}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeaderTitleRow}>
+                <MaterialCommunityIcons name="truck-fast-outline" size={22} color="#15803D" />
+                <View>
+                  <Text style={styles.modalTitle}>Live Delivery Update</Text>
+                  <Text style={styles.modalSub}>
+                    Order #{trackingOrder?._id?.slice(-6)?.toUpperCase()} • Push to Buyer
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setTrackingModalVisible(false)}
+                disabled={sendingTracking}
+                style={styles.modalCloseBtn}
+              >
+                <Ionicons name="close" size={20} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.trackingPresetRow}>
+              {[
+                { loc: 'Dispatched from Warehouse', slot: 'Today 2:00 PM - 6:00 PM' },
+                { loc: 'Reached Local Hub', slot: 'Arriving Today' },
+                { loc: 'Out for Delivery', slot: 'Within 2 Hours' }
+              ].map((preset) => (
+                <TouchableOpacity
+                  key={preset.loc}
+                  style={styles.trackingPresetChip}
+                  onPress={() => {
+                    setTrackingLocation(preset.loc);
+                    setTrackingSlot(preset.slot);
+                    setTrackingNote(`Your order #${trackingOrder?._id?.slice(-6)?.toUpperCase()} is ${preset.loc.toLowerCase()} (${preset.slot}).`);
+                  }}
+                >
+                  <Text style={styles.trackingPresetText}>{preset.loc}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.formLabel}>Current Location / Stage</Text>
+              <TextInput
+                style={styles.trackingInput}
+                placeholder="e.g. Reached Patna Hub / Out for Delivery"
+                placeholderTextColor={colors.textMuted}
+                value={trackingLocation}
+                onChangeText={setTrackingLocation}
+              />
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.formLabel}>Estimated Delivery Slot (ETA)</Text>
+              <TextInput
+                style={styles.trackingInput}
+                placeholder="e.g. Today 2:00 PM - 5:00 PM"
+                placeholderTextColor={colors.textMuted}
+                value={trackingSlot}
+                onChangeText={setTrackingSlot}
+              />
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.formLabel}>Custom Notification Message</Text>
+              <TextInput
+                style={styles.formInputMultiline}
+                placeholder="Optional custom update for buyer's notification bar..."
+                placeholderTextColor={colors.textMuted}
+                value={trackingNote}
+                onChangeText={setTrackingNote}
+                multiline
+                numberOfLines={3}
+              />
+            </View>
+
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setTrackingModalVisible(false)}
+                disabled={sendingTracking}
+              >
+                <Text style={styles.modalCancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.trackingSendBtn, sendingTracking && { opacity: 0.6 }]}
+                onPress={handleSendTrackingUpdate}
+                disabled={sendingTracking}
+              >
+                {sendingTracking ? (
+                  <ActivityIndicator size="small" color={colors.white} />
+                ) : (
+                  <>
+                    <Ionicons name="notifications-outline" size={16} color={colors.white} />
+                    <Text style={styles.modalDestructiveBtnText}>Send Notification</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -1838,5 +2023,60 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontSize: 13.5,
     fontWeight: '800'
+  },
+  trackingUpdateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: radius.md,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0'
+  },
+  trackingUpdateBtnText: {
+    color: '#15803D',
+    fontSize: 13,
+    fontWeight: '800'
+  },
+  trackingPresetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6
+  },
+  trackingPresetChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0'
+  },
+  trackingPresetText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#15803D'
+  },
+  trackingInput: {
+    backgroundColor: colors.cardAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13.5,
+    color: colors.text
+  },
+  trackingSendBtn: {
+    flex: 2,
+    flexDirection: 'row',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: radius.md,
+    backgroundColor: '#15803D',
+    alignItems: 'center',
+    justifyContent: 'center'
   }
 });

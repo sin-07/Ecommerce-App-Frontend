@@ -10,6 +10,7 @@ import {
   Image,
   Pressable,
   ScrollView,
+  ScrollViewInstance,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -137,7 +138,7 @@ export const SellerDashboardScreen: React.FC<Props> = ({ navigation, route }) =>
   const [marketplaceCategory, setMarketplaceCategory] = useState('');
   const [marketplaceLoading, setMarketplaceLoading] = useState(false);
 
-  const scrollRef = React.useRef<ScrollView | null>(null);
+  const scrollRef = React.useRef<ScrollViewInstance | null>(null);
 
   const categories = CATEGORIES;
 

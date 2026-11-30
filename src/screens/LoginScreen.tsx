@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Text,
   TextInput as NativeTextInput,
+  TextInputInstance,
   View
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -79,7 +80,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [signingIn, setSigningIn] = useState(false);
   const [developerNoteVisible, setDeveloperNoteVisible] = useState(false);
 
-  const passwordInputRef = useRef<NativeTextInput | null>(null);
+  const passwordInputRef = useRef<TextInputInstance | null>(null);
   const emailIconScale = useRef(new Animated.Value(1)).current;
   const passwordIconScale = useRef(new Animated.Value(1)).current;
   const eyeScale = useRef(new Animated.Value(1)).current;

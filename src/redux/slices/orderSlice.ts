@@ -20,6 +20,7 @@ export interface PlaceOrderPayload {
   shippingAddress?: string;
   deliveryAddress?: DeliveryAddressDetails;
   deliveryAddressDetails?: DeliveryAddressDetails;
+  deliveryFee?: number;
   notes?: string;
   amountPaid?: number;
   idempotencyKey?: string;
@@ -88,6 +89,36 @@ export const updateOrderStatus = createAsyncThunk(
       return (res.data?.data || res.data) as Order;
     } catch (error: any) {
       return rejectWithValue(error?.response?.data?.message || 'Failed to update order');
+    }
+  }
+);
+
+export const updateOrderTracking = createAsyncThunk(
+  'orders/updateTracking',
+  async (
+    payload: {
+      id: string;
+      trackingLocation?: string;
+      trackingNote?: string;
+      estimatedDeliveryDate?: string;
+      estimatedDeliverySlot?: string;
+      title?: string;
+      message?: string;
+    },
+    { rejectWithValue }
+  ) => {
+    try {
+      const res = await api.patch(`/orders/${payload.id}/tracking`, {
+        trackingLocation: payload.trackingLocation,
+        trackingNote: payload.trackingNote,
+        estimatedDeliveryDate: payload.estimatedDeliveryDate,
+        estimatedDeliverySlot: payload.estimatedDeliverySlot,
+        title: payload.title,
+        message: payload.message
+      });
+      return (res.data?.data || res.data) as Order;
+    } catch (error: any) {
+      return rejectWithValue(error?.response?.data?.message || 'Failed to send delivery update');
     }
   }
 );
@@ -172,6 +203,12 @@ const orderSlice = createSlice({
         }
       })
       .addCase(updateOrderStatus.fulfilled, (state, action) => {
+        const index = state.items.findIndex((item) => item._id === action.payload._id);
+        if (index >= 0) {
+          state.items[index] = action.payload;
+        }
+      })
+      .addCase(updateOrderTracking.fulfilled, (state, action) => {
         const index = state.items.findIndex((item) => item._id === action.payload._id);
         if (index >= 0) {
           state.items[index] = action.payload;

@@ -1,12 +1,14 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   BackHandler,
   Dimensions,
   Easing,
   FlatList,
   Image,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
@@ -84,6 +86,14 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
   const [developerNoteVisible, setDeveloperNoteVisible] = useState(false);
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
+  // Offer / Broadcast Notification Modal State
+  const [broadcastModalVisible, setBroadcastModalVisible] = useState(false);
+  const [broadcastType, setBroadcastType] = useState<'offer' | 'delivery' | 'system'>('offer');
+  const [broadcastCategory, setBroadcastCategory] = useState<string>('');
+  const [broadcastTitle, setBroadcastTitle] = useState('');
+  const [broadcastMessage, setBroadcastMessage] = useState('');
+  const [sendingBroadcast, setSendingBroadcast] = useState(false);
 
   // Animations
   const drawerAnim = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
@@ -204,6 +214,10 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
         setDeveloperNoteVisible(false);
         return true;
       }
+      if (broadcastModalVisible) {
+        setBroadcastModalVisible(false);
+        return true;
+      }
       if (logoutModalVisible) {
         closeLogoutModal();
         return true;
@@ -216,7 +230,7 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
     };
     const subscription = BackHandler.addEventListener('hardwareBackPress', backAction);
     return () => subscription.remove();
-  }, [drawerOpen, userModalVisible, restockProduct, developerNoteVisible, logoutModalVisible, navigation]);
+  }, [drawerOpen, userModalVisible, restockProduct, developerNoteVisible, broadcastModalVisible, logoutModalVisible, navigation]);
 
   // Master Data Loader from Real Backend
   const loadData = useCallback(
@@ -726,6 +740,18 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
               </TouchableOpacity>
 
               <TouchableOpacity
+                style={[styles.quickActionItem, { backgroundColor: '#FDF2F8', borderColor: '#FBCFE8' }]}
+                onPress={() => {
+                  haptics.lightImpact();
+                  setBroadcastModalVisible(true);
+                }}
+                activeOpacity={0.88}
+              >
+                <MaterialCommunityIcons name="bullhorn-outline" size={20} color="#DB2777" />
+                <Text style={[styles.quickActionItemText, { color: '#BE185D' }]}>Send Offer / Alert</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
                 style={[styles.quickActionItem, { backgroundColor: colors.card, borderColor: colors.border }]}
                 onPress={() => navigateSafely('Orders')}
                 activeOpacity={0.88}
@@ -1180,6 +1206,179 @@ export const AdminDashboardScreen: React.FC<Props> = ({ navigation }) => {
         visible={developerNoteVisible}
         onClose={() => setDeveloperNoteVisible(false)}
       />
+
+      {/* 14B. SEND OFFER / PUSH BROADCAST MODAL */}
+      <Modal
+        visible={broadcastModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (!sendingBroadcast) setBroadcastModalVisible(false);
+        }}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalOverlay}
+        >
+          <View style={[styles.broadcastCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.broadcastHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                <MaterialCommunityIcons name="bullhorn-outline" size={22} color="#DB2777" />
+                <View>
+                  <Text style={[styles.broadcastTitle, { color: colors.navy }]}>Send Buyer Notification</Text>
+                  <Text style={[styles.broadcastSub, { color: colors.textSecondary }]}>
+                    Pushes to mobile notification bar & inbox
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setBroadcastModalVisible(false)}
+                disabled={sendingBroadcast}
+                style={[styles.headerIconBtn, { backgroundColor: colors.cardAlt }]}
+              >
+                <Ionicons name="close" size={20} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.broadcastChipsRow}>
+              {(
+                [
+                  { key: 'offer', label: 'Offer / Deal' },
+                  { key: 'delivery', label: 'Delivery Notice' },
+                  { key: 'system', label: 'Announcement' }
+                ] as const
+              ).map((opt) => (
+                <TouchableOpacity
+                  key={opt.key}
+                  style={[
+                    styles.broadcastChip,
+                    {
+                      borderColor: broadcastType === opt.key ? colors.primary : colors.border,
+                      backgroundColor: broadcastType === opt.key ? colors.infoSurface : colors.cardAlt
+                    }
+                  ]}
+                  onPress={() => setBroadcastType(opt.key)}
+                >
+                  <Text
+                    style={[
+                      styles.broadcastChipText,
+                      { color: broadcastType === opt.key ? colors.primary : colors.textSecondary }
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.broadcastChipsRow}>
+              {[
+                { label: 'All Categories', value: '' },
+                { label: 'Eggs', value: 'Eggs' },
+                { label: 'Beverages', value: 'Beverages' },
+                { label: 'Wholesale', value: 'Existing Products' }
+              ].map((cat) => (
+                <TouchableOpacity
+                  key={cat.label}
+                  style={[
+                    styles.broadcastChip,
+                    {
+                      borderColor: broadcastCategory === cat.value ? '#D97706' : colors.border,
+                      backgroundColor: broadcastCategory === cat.value ? '#FFFBEB' : colors.cardAlt
+                    }
+                  ]}
+                  onPress={() => setBroadcastCategory(cat.value)}
+                >
+                  <Text
+                    style={[
+                      styles.broadcastChipText,
+                      { color: broadcastCategory === cat.value ? '#B45309' : colors.textSecondary }
+                    ]}
+                  >
+                    {cat.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TextInput
+              style={[
+                styles.broadcastInput,
+                { backgroundColor: colors.cardAlt, borderColor: colors.border, color: colors.text }
+              ]}
+              placeholder="Title (e.g. Fresh Farm Eggs Offer - Free Delivery!)"
+              placeholderTextColor={colors.textMuted}
+              value={broadcastTitle}
+              onChangeText={setBroadcastTitle}
+            />
+
+            <TextInput
+              style={[
+                styles.broadcastInput,
+                styles.broadcastTextarea,
+                { backgroundColor: colors.cardAlt, borderColor: colors.border, color: colors.text }
+              ]}
+              placeholder="Message (e.g. Order Beverages ₹15,000+ for FREE delivery or Eggs anytime!)"
+              placeholderTextColor={colors.textMuted}
+              value={broadcastMessage}
+              onChangeText={setBroadcastMessage}
+              multiline
+              numberOfLines={3}
+            />
+
+            <View style={styles.confirmModalActions}>
+              <TouchableOpacity
+                style={[styles.confirmCancelBtn, { borderColor: colors.border }]}
+                onPress={() => setBroadcastModalVisible(false)}
+                disabled={sendingBroadcast}
+              >
+                <Text style={[styles.confirmCancelText, { color: colors.textSecondary }]}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.confirmLogoutBtn, { backgroundColor: colors.primary }, sendingBroadcast && { opacity: 0.6 }]}
+                disabled={sendingBroadcast}
+                onPress={async () => {
+                  const cleanTitle = broadcastTitle.trim();
+                  const cleanMessage = broadcastMessage.trim();
+                  if (!cleanTitle || !cleanMessage) {
+                    toast.show('Please enter both a notification title and message.', 'error');
+                    return;
+                  }
+                  setSendingBroadcast(true);
+                  haptics.mediumImpact();
+                  try {
+                    const res = await api.post('/admin/notifications/broadcast', {
+                      title: cleanTitle,
+                      message: cleanMessage,
+                      type: broadcastType,
+                      category: broadcastCategory || null,
+                      targetRole: 'buyer'
+                    });
+                    const count = res.data?.data?.recipientCount ?? 0;
+                    haptics.successNotification();
+                    toast.show(`Notification sent to ${count} buyer${count === 1 ? '' : 's'}!`, 'success');
+                    setBroadcastTitle('');
+                    setBroadcastMessage('');
+                    setBroadcastModalVisible(false);
+                  } catch (err: any) {
+                    haptics.errorNotification();
+                    toast.show(getCleanErrorMessage(err, 'Failed to send notification broadcast.'), 'error');
+                  } finally {
+                    setSendingBroadcast(false);
+                  }
+                }}
+              >
+                {sendingBroadcast ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.confirmLogoutText}>Send Push Alert</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       {/* 15. LOGOUT CONFIRMATION MODAL */}
       <Modal visible={logoutModalVisible} transparent animationType="none" onRequestClose={closeLogoutModal}>
@@ -2005,5 +2204,54 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800'
+  },
+  broadcastCard: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    padding: 18,
+    gap: 12,
+    ...shadows.modal
+  },
+  broadcastHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10
+  },
+  broadcastTitle: {
+    fontSize: 16,
+    fontWeight: '900'
+  },
+  broadcastSub: {
+    fontSize: 11.5,
+    marginTop: 1
+  },
+  broadcastChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6
+  },
+  broadcastChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1
+  },
+  broadcastChipText: {
+    fontSize: 11.5,
+    fontWeight: '700'
+  },
+  broadcastInput: {
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13.5
+  },
+  broadcastTextarea: {
+    minHeight: 82,
+    textAlignVertical: 'top'
   }
 });
