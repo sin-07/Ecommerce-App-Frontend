@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { OtpInput, OtpInputHandle } from '../components/OtpInput';
 import { BeverageLoader } from '../components/BeverageLoader';
 import { api, getCleanErrorMessage } from '../constants/api';
+import { HELPLINE_NUMBER_DISPLAY, openHelplineCall } from '../constants/support';
 import { colors, radius, shadows } from '../constants/theme';
 import { useAppDispatch, useAppSelector } from '../hooks/reduxHooks';
 import { RootStackParamList } from '../navigation/types';
@@ -41,40 +42,6 @@ const maskEmail = (value: string) => {
   return `${name.slice(0, 2)}${'•'.repeat(Math.max(1, Math.min(4, name.length - 2)))}@${domain}`;
 };
 
-const updatePasswordFromMaskedInput = (newText: string, currentPassword: string): string => {
-  if (!newText) return '';
-  const oldMask = '●'.repeat(currentPassword.length);
-  if (newText === oldMask) return currentPassword;
-  if (newText.startsWith(oldMask)) {
-    return currentPassword + newText.slice(oldMask.length);
-  }
-  if (oldMask.startsWith(newText)) {
-    return currentPassword.slice(0, newText.length);
-  }
-  let prefixLen = 0;
-  while (
-    prefixLen < oldMask.length &&
-    prefixLen < newText.length &&
-    oldMask[prefixLen] === newText[prefixLen]
-  ) {
-    prefixLen++;
-  }
-  let oldSuffixLen = 0;
-  let newSuffixLen = 0;
-  while (
-    oldSuffixLen < oldMask.length - prefixLen &&
-    newSuffixLen < newText.length - prefixLen &&
-    oldMask[oldMask.length - 1 - oldSuffixLen] === newText[newText.length - 1 - newSuffixLen]
-  ) {
-    oldSuffixLen++;
-    newSuffixLen++;
-  }
-  const inserted = newText.slice(prefixLen, newText.length - newSuffixLen);
-  const before = currentPassword.slice(0, prefixLen);
-  const after = currentPassword.slice(currentPassword.length - oldSuffixLen);
-  return before + inserted + after;
-};
-
 export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const dispatch = useAppDispatch();
   const { loading, pendingAction } = useAppSelector((state) => state.auth);
@@ -84,8 +51,6 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const [companyName, setCompanyName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [otp, setOtp] = useState('');
 
   // OTP State
@@ -96,8 +61,6 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const [seconds, setSeconds] = useState(0);
 
   // UI State
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -111,10 +74,6 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   const submitLock = useRef(false);
 
   const emailIconScale = useRef(new Animated.Value(1)).current;
-  const passwordIconScale = useRef(new Animated.Value(1)).current;
-  const confirmPasswordIconScale = useRef(new Animated.Value(1)).current;
-  const eyeScale = useRef(new Animated.Value(1)).current;
-  const confirmEyeScale = useRef(new Animated.Value(1)).current;
 
   const animateKeystroke = (scaleVal: Animated.Value) => {
     Animated.sequence([
@@ -137,14 +96,6 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
     const timer = setInterval(() => setSeconds((v) => Math.max(0, v - 1)), 1000);
     return () => clearInterval(timer);
   }, [seconds]);
-
-  const passwordChecks = useMemo(
-    () => ({
-      length: password.length >= 6,
-      match: password.length > 0 && password === confirmPassword
-    }),
-    [password, confirmPassword]
-  );
 
   const handleEmailChange = (val: string) => {
     setEmail(val);
@@ -171,12 +122,6 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
     } else if (fieldName === 'phone') {
       if (!value.trim()) err = 'Contact phone number is required';
       else if (!phonePattern.test(value.trim().replace(/\s/g, ''))) err = 'Enter a valid 10-digit mobile number';
-    } else if (fieldName === 'password') {
-      if (!value) err = 'Password is required';
-      else if (value.length < 6) err = 'Password must be at least 6 characters';
-    } else if (fieldName === 'confirmPassword') {
-      if (!value) err = 'Please confirm your password';
-      else if (value !== password) err = 'Passwords do not match';
     }
     setFieldErrors((curr) => ({ ...curr, [fieldName]: err }));
     return !err;
@@ -200,14 +145,6 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
 
     if (!phone.trim() || !phonePattern.test(phone.trim().replace(/\s/g, ''))) {
       next.phone = 'Enter a valid 10-digit mobile phone number';
-    }
-
-    if (!password || password.length < 6) {
-      next.password = 'Password must be at least 6 characters';
-    }
-
-    if (!confirmPassword || password !== confirmPassword) {
-      next.confirmPassword = 'Passwords do not match';
     }
 
     if (!otp || otp.length !== 6) {
@@ -263,13 +200,14 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const verifyCode = async () => {
-    if (otp.length !== 6 || otpVerifying || otpVerified) return;
+  const verifyCode = async (codeOverride?: string) => {
+    const targetOtp = (codeOverride ?? otp).trim();
+    if (targetOtp.length !== 6 || otpVerifying || otpVerified) return;
     setError('');
     setOtpVerifying(true);
 
     try {
-      await dispatch(verifyOtp({ email: email.trim().toLowerCase(), otp })).unwrap();
+      await dispatch(verifyOtp({ email: email.trim().toLowerCase(), otp: targetOtp })).unwrap();
       setOtpVerified(true);
       otpInputRef.current?.success();
       toast.show('Email verified successfully ✓', 'success', 'Verified');
@@ -312,12 +250,11 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
           companyName: companyName.trim(),
           email: email.trim().toLowerCase(),
           phone: phone.trim(),
-          password,
           role: 'buyer',
           otp
         })
       ).unwrap();
-      toast.show('Wholesale account created successfully! ✓', 'success', 'Welcome!');
+      toast.show('Account created! Your Login ID & Password have been sent to your email ✓', 'success', 'Welcome!');
 
       // Fulfill pending action if one exists for buyer
       if (pendingAction && session?.user?.role === 'buyer') {
@@ -608,14 +545,14 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
                     setOtp(code);
                     setFieldErrors((c) => ({ ...c, otp: '' }));
                   }}
-                  onComplete={() => verifyCode()}
+                  onComplete={(code) => verifyCode(code)}
                   hasError={Boolean(fieldErrors.otp)}
                 />
 
                 {fieldErrors.otp ? <Text style={styles.errorText}>{fieldErrors.otp}</Text> : null}
 
                 <Pressable
-                  onPress={verifyCode}
+                  onPress={() => verifyCode()}
                   disabled={otp.length !== 6 || otpVerifying || otpVerified}
                   style={[
                     styles.verifyButton,
@@ -679,159 +616,12 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               {fieldErrors.phone ? <Text style={styles.errorText}>{fieldErrors.phone}</Text> : null}
             </View>
 
-            {/* 5. PASSWORD */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>
-                Password <Text style={styles.requiredStar}>*</Text>
+            {/* AUTO CREDENTIALS NOTICE */}
+            <View style={styles.autoCredentialsNotice}>
+              <MaterialCommunityIcons name="email-lock-outline" size={18} color={colors.primary} />
+              <Text style={styles.autoCredentialsText}>
+                No password needed now — your Login ID &amp; auto-generated Password will be emailed to you right after signup.
               </Text>
-              <View
-                style={[
-                  styles.inputWrap,
-                  focusedField === 'password' && styles.inputFocused,
-                  Boolean(fieldErrors.password) && styles.inputError
-                ]}
-              >
-                <Animated.View style={{ transform: [{ scale: passwordIconScale }] }}>
-                  <MaterialCommunityIcons
-                    name="lock-outline"
-                    size={20}
-                    color={focusedField === 'password' ? colors.primary : colors.textMuted}
-                  />
-                </Animated.View>
-                <NativeTextInput
-                  style={[
-                    styles.input,
-                    { flex: 1 },
-                    !showPassword && password.length > 0 && styles.passwordMaskedText
-                  ]}
-                  placeholder="Min. 6 characters"
-                  placeholderTextColor={colors.textMuted}
-                  value={showPassword ? password : '●'.repeat(password.length)}
-                  onChangeText={(v) => {
-                    const updated = showPassword
-                      ? v
-                      : updatePasswordFromMaskedInput(v, password);
-                    setPassword(updated);
-                    animateKeystroke(passwordIconScale);
-                    if (fieldErrors.password) validateField('password', updated);
-                  }}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  spellCheck={false}
-                  onFocus={() => {
-                    setFocusedField('password');
-                    scrollToInput(420);
-                  }}
-                  onBlur={() => {
-                    setFocusedField(null);
-                    validateField('password', password);
-                  }}
-                  accessibilityLabel="Password"
-                />
-                <Pressable
-                  onPress={() => {
-                    Animated.sequence([
-                      Animated.timing(eyeScale, { toValue: 0.7, duration: 50, useNativeDriver: true }),
-                      Animated.spring(eyeScale, { toValue: 1, friction: 4, tension: 140, useNativeDriver: true })
-                    ]).start();
-                    setShowPassword((prev) => !prev);
-                  }}
-                  hitSlop={8}
-                  style={styles.eyeBtn}
-                >
-                  <Animated.View style={{ transform: [{ scale: eyeScale }] }}>
-                    <MaterialCommunityIcons
-                      name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                      size={20}
-                      color={colors.textSecondary}
-                    />
-                  </Animated.View>
-                </Pressable>
-              </View>
-              {fieldErrors.password ? (
-                <Text style={styles.errorText}>{fieldErrors.password}</Text>
-              ) : null}
-            </View>
-
-            {/* 6. CONFIRM PASSWORD */}
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>
-                Confirm Password <Text style={styles.requiredStar}>*</Text>
-              </Text>
-              <View
-                style={[
-                  styles.inputWrap,
-                  focusedField === 'confirmPassword' && styles.inputFocused,
-                  Boolean(fieldErrors.confirmPassword) && styles.inputError,
-                  passwordChecks.match && styles.inputVerified
-                ]}
-              >
-                <Animated.View style={{ transform: [{ scale: confirmPasswordIconScale }] }}>
-                  <MaterialCommunityIcons
-                    name="lock-check-outline"
-                    size={20}
-                    color={
-                      passwordChecks.match
-                        ? colors.success
-                        : focusedField === 'confirmPassword'
-                        ? colors.primary
-                        : colors.textMuted
-                    }
-                  />
-                </Animated.View>
-                <NativeTextInput
-                  style={[
-                    styles.input,
-                    { flex: 1 },
-                    !showConfirmPassword && confirmPassword.length > 0 && styles.passwordMaskedText
-                  ]}
-                  placeholder="Re-enter password to confirm"
-                  placeholderTextColor={colors.textMuted}
-                  value={showConfirmPassword ? confirmPassword : '●'.repeat(confirmPassword.length)}
-                  onChangeText={(v) => {
-                    const updated = showConfirmPassword
-                      ? v
-                      : updatePasswordFromMaskedInput(v, confirmPassword);
-                    setConfirmPassword(updated);
-                    animateKeystroke(confirmPasswordIconScale);
-                    if (fieldErrors.confirmPassword) validateField('confirmPassword', updated);
-                  }}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  spellCheck={false}
-                  onFocus={() => {
-                    setFocusedField('confirmPassword');
-                    scrollToInput(480);
-                  }}
-                  onBlur={() => {
-                    setFocusedField(null);
-                    validateField('confirmPassword', confirmPassword);
-                  }}
-                  accessibilityLabel="Confirm password"
-                />
-                <Pressable
-                  onPress={() => {
-                    Animated.sequence([
-                      Animated.timing(confirmEyeScale, { toValue: 0.7, duration: 50, useNativeDriver: true }),
-                      Animated.spring(confirmEyeScale, { toValue: 1, friction: 4, tension: 140, useNativeDriver: true })
-                    ]).start();
-                    setShowConfirmPassword((prev) => !prev);
-                  }}
-                  hitSlop={8}
-                  style={styles.eyeBtn}
-                >
-                  <Animated.View style={{ transform: [{ scale: confirmEyeScale }] }}>
-                    <MaterialCommunityIcons
-                      name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
-                      size={20}
-                      color={colors.textSecondary}
-                    />
-                  </Animated.View>
-                </Pressable>
-              </View>
-              {fieldErrors.confirmPassword ? (
-                <Text style={styles.errorText}>{fieldErrors.confirmPassword}</Text>
-              ) : null}
             </View>
           </View>
 
@@ -858,6 +648,15 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={styles.footerLink}>Sign In</Text>
             </Pressable>
           </View>
+
+          <Pressable
+            onPress={openHelplineCall}
+            style={({ pressed }) => [styles.helplineFooterPill, pressed && { opacity: 0.75 }]}
+            hitSlop={8}
+          >
+            <MaterialCommunityIcons name="phone-outline" size={14} color={colors.primary} />
+            <Text style={styles.helplineFooterText}>Need help? Helpline: {HELPLINE_NUMBER_DISPLAY}</Text>
+          </Pressable>
         </Animated.View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -1114,6 +913,25 @@ const styles = StyleSheet.create({
     letterSpacing: 3,
     fontSize: 14
   },
+  autoCredentialsNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.infoSurface,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: 4
+  },
+  autoCredentialsText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '600',
+    color: colors.navy
+  },
   submitBtn: {
     backgroundColor: colors.primary,
     borderRadius: radius.lg,
@@ -1153,5 +971,23 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontSize: 13,
     fontWeight: '900'
+  },
+  helplineFooterPill: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.infoSurface,
+    borderWidth: 1,
+    borderColor: colors.infoBorder
+  },
+  helplineFooterText: {
+    color: colors.primary,
+    fontSize: 11.5,
+    fontWeight: '800'
   }
 });

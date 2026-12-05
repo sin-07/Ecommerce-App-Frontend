@@ -28,6 +28,7 @@ import { toggleWishlist } from '../redux/slices/wishlistSlice';
 import { RootStackParamList } from '../navigation/types';
 import { toast } from '../utils/toast';
 import { getCleanErrorMessage } from '../constants/api';
+import { HELPLINE_NUMBER_DISPLAY, openHelplineCall } from '../constants/support';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
@@ -185,8 +186,11 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const handleForgotPassword = () => {
     Alert.alert(
       'Forgot Password',
-      'For wholesale account security, password resets are processed by AP Enterprises administration. Please contact support@apenterprises.com or register a new verified account.',
-      [{ text: 'OK' }]
+      `For wholesale account security, password resets are processed by AP Enterprises administration.\n\nHelpline: ${HELPLINE_NUMBER_DISPLAY}\nEmail: apenterprises.eggkart@gmail.com`,
+      [
+        { text: 'Call Helpline', onPress: () => openHelplineCall() },
+        { text: 'OK' }
+      ]
     );
   };
 
@@ -402,8 +406,16 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
           </Pressable>
         </View>
 
-        {/* DEVELOPER NOTE PILL */}
+        {/* DEVELOPER NOTE & HELPLINE */}
         <View style={styles.devNoteRow}>
+          <Pressable
+            onPress={openHelplineCall}
+            style={({ pressed }) => [styles.devNotePill, pressed && { opacity: 0.7 }]}
+            hitSlop={8}
+          >
+            <MaterialCommunityIcons name="phone-outline" size={14} color={colors.primary} />
+            <Text style={styles.devNotePillText}>Helpline: {HELPLINE_NUMBER_DISPLAY}</Text>
+          </Pressable>
           <Pressable
             onPress={() => setDeveloperNoteVisible(true)}
             style={({ pressed }) => [styles.devNotePill, pressed && { opacity: 0.7 }]}
@@ -642,6 +654,7 @@ const styles = StyleSheet.create({
   },
   devNoteRow: {
     alignItems: 'center',
+    gap: 10,
     marginTop: 20
   },
   devNotePill: {

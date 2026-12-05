@@ -30,6 +30,7 @@ import { ProductCardSkeleton } from '../components/ProductCardSkeleton';
 import { WholesaleCTACard } from '../components/WholesaleCTACard';
 import { WhyChooseUsSection } from '../components/WhyChooseUsSection';
 import { API_BASE_URL } from '../constants/api';
+import { HELPLINE_NUMBER_DISPLAY, openHelplineCall, openHelplineWhatsApp } from '../constants/support';
 import { colors, radius, shadows } from '../constants/theme';
 import { BuyAgainProduct, PersonalizedRecommendationsResponse, Product } from '../constants/types';
 import { useNetwork } from '../contexts/NetworkContext';
@@ -873,6 +874,15 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.footerWrap}>
           <Text style={styles.footerBrand}>EGGKART BY AP ENTERPRISES</Text>
           <Text style={styles.footerTagline}>Direct B2B Wholesale Supply • Eggs • Beverages • Supplies</Text>
+          <TouchableOpacity
+            style={styles.footerHelplineBtn}
+            onPress={openHelplineCall}
+            activeOpacity={0.75}
+            accessibilityLabel={`Call helpline ${HELPLINE_NUMBER_DISPLAY}`}
+          >
+            <Ionicons name="call-outline" size={14} color={colors.primary} />
+            <Text style={styles.footerHelplineText}>Helpline: {HELPLINE_NUMBER_DISPLAY}</Text>
+          </TouchableOpacity>
           <TouchableOpacity onPress={() => setDeveloperNoteVisible(true)} hitSlop={6}>
             <Text style={styles.developerNoteLink}>Developer Specifications</Text>
           </TouchableOpacity>
@@ -1280,6 +1290,33 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
               <View style={{ height: 12 }} />
             )}
 
+            {/* WHOLESALE HELPLINE CARD */}
+            <View style={styles.drawerHelplineCard}>
+              <View style={styles.drawerHelplineHeader}>
+                <Ionicons name="headset-outline" size={16} color={colors.primary} />
+                <Text style={styles.drawerHelplineTitle}>Wholesale Helpline</Text>
+              </View>
+              <Text style={styles.drawerHelplineNumber}>{HELPLINE_NUMBER_DISPLAY}</Text>
+              <View style={styles.drawerHelplineActions}>
+                <TouchableOpacity
+                  style={styles.drawerHelplineBtn}
+                  onPress={() => closeDrawer(openHelplineCall)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="call-outline" size={14} color={colors.white} />
+                  <Text style={styles.drawerHelplineBtnText}>Call</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.drawerHelplineWaBtn}
+                  onPress={() => closeDrawer(openHelplineWhatsApp)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="logo-whatsapp" size={14} color="#15803D" />
+                  <Text style={styles.drawerHelplineWaBtnText}>WhatsApp</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
             {/* APP INFO FOOTER */}
             <View style={styles.drawerBottomBranding}>
               <Text style={styles.drawerBottomBrandText}>EggKart · AP Enterprises</Text>
@@ -1511,6 +1548,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: 6,
     textDecorationLine: 'underline'
+  },
+  footerHelplineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE'
+  },
+  footerHelplineText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.primary
   },
   floatingCartWrap: {
     position: 'absolute',
@@ -1897,6 +1951,70 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 14,
     gap: 2
+  },
+  drawerHelplineCard: {
+    marginTop: 10,
+    marginBottom: 4,
+    padding: 12,
+    borderRadius: radius.md,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: colors.border
+  },
+  drawerHelplineHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6
+  },
+  drawerHelplineTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4
+  },
+  drawerHelplineNumber: {
+    fontSize: 14.5,
+    fontWeight: '900',
+    color: colors.navy,
+    marginTop: 4,
+    marginBottom: 8
+  },
+  drawerHelplineActions: {
+    flexDirection: 'row',
+    gap: 8
+  },
+  drawerHelplineBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: colors.primary,
+    paddingVertical: 7,
+    borderRadius: radius.sm
+  },
+  drawerHelplineBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.white
+  },
+  drawerHelplineWaBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    paddingVertical: 7,
+    borderRadius: radius.sm
+  },
+  drawerHelplineWaBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#15803D'
   },
   drawerBottomBrandText: {
     fontSize: 11,

@@ -57,10 +57,14 @@ export const restoreSession = createAsyncThunk('auth/restoreSession', async () =
       const refreshed = { token: session.token, user: response.data.data as User };
       await AsyncStorage.setItem('auth_session', JSON.stringify(refreshed));
       return refreshed;
-    } catch {
-      await AsyncStorage.removeItem('auth_session');
-      setTokenHeader(null);
-      return null;
+    } catch (err: any) {
+      if (err?.response?.status === 401) {
+        await AsyncStorage.removeItem('auth_session');
+        setTokenHeader(null);
+        return null;
+      }
+      // Keep user logged in across temporary network/server errors
+      return session;
     }
   } catch {
     return null;
@@ -89,7 +93,7 @@ export const register = createAsyncThunk(
     payload: {
       name: string;
       email: string;
-      password: string;
+      password?: string;
       role: 'buyer' | 'seller';
       companyName?: string;
       phone?: string;

@@ -21,6 +21,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { EmptyState, ErrorView } from '../components/StateViews';
 import { AppButton } from '../components/AppButton';
 import { api, getCleanErrorMessage } from '../constants/api';
+import { HELPLINE_NUMBER_DISPLAY, openHelplineCall, openHelplineWhatsApp } from '../constants/support';
 import { colors, radius, shadows } from '../constants/theme';
 import { CustomerStats, SavedAddress } from '../constants/types';
 import { useTheme } from '../contexts/ThemeContext';
@@ -578,6 +579,43 @@ export const AccountScreen: React.FC<Props> = ({ navigation }) => {
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
             </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            <View style={styles.helplineRow}>
+              <View style={styles.helplineInfo}>
+                <View style={styles.menuLeft}>
+                  <Ionicons name="headset-outline" size={20} color={colors.primary} />
+                  <View>
+                    <Text style={styles.menuLabel}>Helpline & Support</Text>
+                    <Text style={styles.helplineSub}>{HELPLINE_NUMBER_DISPLAY}</Text>
+                  </View>
+                </View>
+              </View>
+              <View style={styles.helplineActions}>
+                <TouchableOpacity
+                  style={styles.helplineCallBtn}
+                  onPress={() => {
+                    haptics.lightImpact();
+                    openHelplineCall();
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="call-outline" size={14} color={colors.white} />
+                  <Text style={styles.helplineCallText}>Call</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.helplineWaBtn}
+                  onPress={() => {
+                    haptics.lightImpact();
+                    openHelplineWhatsApp();
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="logo-whatsapp" size={14} color="#15803D" />
+                </TouchableOpacity>
+              </View>
+            </View>
 
             <View style={styles.menuDivider} />
 
@@ -1180,6 +1218,51 @@ const styles = StyleSheet.create({
   menuDivider: {
     height: 1,
     backgroundColor: colors.border
+  },
+  helplineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    gap: 10
+  },
+  helplineInfo: {
+    flex: 1
+  },
+  helplineSub: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+    marginTop: 1
+  },
+  helplineActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  helplineCallBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill
+  },
+  helplineCallText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.white
+  },
+  helplineWaBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   emptyWrap: {
     flex: 1,
