@@ -94,10 +94,10 @@ const ProductCardBase: React.FC<Props> = ({
   const showImage = Boolean(imageUri) && !imageError;
 
   const stockStatus = getStockStatus(product.stock);
-  const stockTone = getStockTone(product.stock);
   const isUnavailable = product.availabilityStatus === 'unavailable' || product.isActive === false;
   const isOutOfStock = !isUnavailable && (product.availabilityStatus === 'out_of_stock' || product.stock < 1 || stockStatus === 'out_of_stock');
   const isLowStock = !isUnavailable && !isOutOfStock && stockStatus === 'low_stock';
+  const stockTone = getStockTone(isOutOfStock ? 0 : product.stock);
   const isPurchasable = !isUnavailable && !isOutOfStock;
   const moq = Math.max(1, product.minOrderQuantity || 1);
   const catTone = getCategoryBadgeTone(product.category);
@@ -256,7 +256,13 @@ const ProductCardBase: React.FC<Props> = ({
       </Pressable>
 
       {/* 2. BODY CONTENT WITH STRICT SLOT HEIGHTS */}
-      <View style={styles.bodyContent}>
+      <Pressable
+        onPress={onView}
+        disabled={!onView}
+        style={styles.bodyContent}
+        accessibilityRole={onView ? 'button' : undefined}
+        accessibilityLabel={onView ? `Details of ${product.name}` : undefined}
+      >
         {/* SLOT A: CATEGORY & PACK SIZE (20px) */}
         <View style={styles.categoryRow}>
           <View style={[styles.catBadge, { backgroundColor: catTone.bg, borderColor: catTone.border }]}>
@@ -305,10 +311,10 @@ const ProductCardBase: React.FC<Props> = ({
             <Text style={styles.moqText}>Min: {moq} {product.unit || 'unit'}</Text>
           </View>
           <Text style={[styles.stock, isOutOfStock && styles.stockOut]} numberOfLines={1}>
-            {getStockLabel(product.stock)}
+            {isUnavailable ? 'Unavailable' : isOutOfStock ? 'Out of stock' : getStockLabel(product.stock)}
           </Text>
         </View>
-      </View>
+      </Pressable>
 
       {/* 3. FIXED BOTTOM ACTION BUTTONS (38px) */}
       <View style={styles.actionsWrap}>
@@ -345,50 +351,52 @@ const ProductCardBase: React.FC<Props> = ({
             </Pressable>
           </View>
         ) : (
-          <View style={styles.topActionsRow}>
-            {onView ? (
-              <Pressable
-                onPress={onView}
-                style={({ pressed }) => [styles.viewButton, pressed && styles.pressed]}
-                accessibilityRole="button"
-                accessibilityLabel={`Details of ${product.name}`}
-              >
-                <Text style={styles.viewButtonText}>Details</Text>
-              </Pressable>
-            ) : null}
-
-            <Animated.View style={[{ flex: 1 }, { transform: [{ scale: btnScale }] }]}>
-              <Pressable
-                onPress={handleIncrementPress}
-                disabled={!isPurchasable || isPending}
-                style={({ pressed }) => [
-                  styles.addButton,
-                  (!isPurchasable || isPending) && styles.disabled,
-                  pressed && !isPending && styles.pressed
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={`Add ${product.name} to cart`}
-              >
-                {isPending ? (
-                  <View style={styles.btnLoadingRow}>
-                    <ActivityIndicator size="small" color={colors.white} style={styles.loaderSmall} />
-                    <Text style={styles.addButtonText}>Adding...</Text>
-                  </View>
-                ) : (
-                  <>
-                    <Ionicons
-                      name={isUnavailable ? 'close-circle-outline' : isOutOfStock ? 'alert-circle-outline' : 'cart-outline'}
-                      size={14}
-                      color={colors.white}
-                    />
-                    <Text style={styles.addButtonText}>
-                      {isUnavailable ? 'Unavailable' : isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
-                    </Text>
-                  </>
-                )}
-              </Pressable>
-            </Animated.View>
-          </View>
+          <Animated.View style={[styles.fullActionWrap, { transform: [{ scale: btnScale }] }]}>
+            <Pressable
+              onPress={handleIncrementPress}
+              disabled={!isPurchasable || isPending}
+              style={({ pressed }) => [
+                styles.addButton,
+                isOutOfStock && styles.outOfStockButton,
+                isUnavailable && styles.unavailableButton,
+                isPending && styles.disabled,
+                pressed && isPurchasable && !isPending && styles.pressed
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isUnavailable
+                  ? `${product.name} unavailable`
+                  : isOutOfStock
+                  ? `${product.name} out of stock`
+                  : `Add ${product.name} to cart`
+              }
+            >
+              {isPending ? (
+                <View style={styles.btnLoadingRow}>
+                  <ActivityIndicator size="small" color={colors.white} style={styles.loaderSmall} />
+                  <Text style={styles.addButtonText}>Adding...</Text>
+                </View>
+              ) : (
+                <>
+                  <Ionicons
+                    name={isUnavailable ? 'close-circle-outline' : isOutOfStock ? 'alert-circle-outline' : 'cart-outline'}
+                    size={15}
+                    color={isUnavailable ? colors.textSecondary : isOutOfStock ? colors.danger : colors.white}
+                  />
+                  <Text
+                    style={[
+                      styles.addButtonText,
+                      isOutOfStock && styles.outOfStockButtonText,
+                      isUnavailable && styles.unavailableButtonText
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {isUnavailable ? 'Unavailable' : isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          </Animated.View>
         )}
       </View>
     </Animated.View>
@@ -610,40 +618,42 @@ const styles = StyleSheet.create({
     marginTop: 6,
     justifyContent: 'center'
   },
-  topActionsRow: {
-    flexDirection: 'row',
-    height: '100%',
-    gap: 6
-  },
-  viewButton: {
-    flex: 1,
-    height: '100%',
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.cardAlt,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  viewButtonText: {
-    color: colors.textSecondary,
-    fontSize: 11.5,
-    fontWeight: '800'
+  fullActionWrap: {
+    width: '100%',
+    height: '100%'
   },
   addButton: {
-    flex: 1.4,
+    width: '100%',
     height: '100%',
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
-    gap: 4
+    paddingHorizontal: 10,
+    gap: 6
   },
   addButtonText: {
     color: colors.white,
-    fontSize: 11.5,
-    fontWeight: '800'
+    fontSize: 12.5,
+    fontWeight: '800',
+    letterSpacing: 0.2
+  },
+  outOfStockButton: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA'
+  },
+  outOfStockButtonText: {
+    color: colors.danger
+  },
+  unavailableButton: {
+    backgroundColor: colors.cardAlt,
+    borderWidth: 1,
+    borderColor: colors.border
+  },
+  unavailableButtonText: {
+    color: colors.textSecondary
   },
   stepperWrap: {
     height: '100%',
